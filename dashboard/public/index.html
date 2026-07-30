@@ -331,6 +331,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; width: 100%; }
 .md-content strong { font-weight: 700; }
 .md-content em { font-style: italic; }
 .md-content hr { border: none; border-top: 1px solid var(--border); margin: 1rem 0; }
+.md-content img { max-width: 100%; height: auto; display: block; margin: .75rem 0; border: 1px solid var(--border); border-radius: var(--radius); }
 
 /* Editor textarea */
 .editor {
@@ -444,6 +445,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; width: 100%; }
           <div class="header-meta" id="page-meta"></div>
         </div>
         <div class="header-actions">
+          <button id="auth-logout" class="btn btn-sm" style="display:none" onclick="dashboardLogout()"><span data-i18n="auth.logout">退出</span></button>
           <button id="locale-toggle" class="btn btn-sm" onclick="setLocale(locale==='zh'?'en':'zh')">中文</button>
         </div>
       </header>
@@ -452,13 +454,25 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; width: 100%; }
   </div>
 </div>
 
+<div id="auth-gate" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,18,25,.92);align-items:center;justify-content:center">
+  <form id="auth-form" style="background:var(--bg-card,#fff);padding:1.5rem 1.75rem;border-radius:10px;min-width:280px;max-width:92vw;box-shadow:0 8px 32px rgba(0,0,0,.25)">
+    <h2 style="margin:0 0 .5rem;font-size:1.1rem" data-i18n="auth.title">请输入访问口令</h2>
+    <p style="margin:0 0 1rem;font-size:.85rem;color:var(--text-muted)" data-i18n="auth.hint">需要有效 token 才能访问此面板。</p>
+    <label style="display:block;font-size:.8rem;margin-bottom:.25rem" data-i18n="auth.password">口令</label>
+    <input id="auth-password" type="password" autocomplete="current-password" style="width:100%;padding:.5rem .6rem;margin-bottom:.75rem;border:1px solid var(--border,#ccc);border-radius:6px;box-sizing:border-box" />
+    <div id="auth-error" style="display:none;color:var(--danger,#c00);font-size:.85rem;margin-bottom:.5rem"></div>
+    <button type="submit" class="btn" style="width:100%" data-i18n="auth.submit">进入</button>
+  </form>
+</div>
 <div id="toast" class="toast"></div>
 
 <!-- Shared pure-logic modules (also node-testable). Loaded before main script. -->
 <script src="doc-links.js"></script>
 <script src="template-categories.js"></script>
+<script src="handbook-docs.js"></script>
 <script src="md-render.js"></script>
 <script src="progress-panel.js"></script>
+<script src="doc-notes.js"></script>
 <!-- Mermaid: CDN only (zero npm). Offline → diagrams stay as source text in .mermaid. -->
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"
   onload="if (window.aireinMd) aireinMd.onMermaidReady();"
@@ -480,6 +494,12 @@ var state = {
 var I18N = {
   en: {
     'pageTitle': 'Airein Dashboard',
+    'auth.title': 'Enter access password',
+    'auth.password': 'Password',
+    'auth.submit': 'Unlock',
+    'auth.logout': 'Logout',
+    'auth.failed': 'Invalid password',
+    'auth.hint': 'A valid token is required to view this dashboard.',
     'nav.brand': 'Airein',
     'nav.projects': 'Projects',
     'nav.templates': 'Templates',
@@ -502,6 +522,18 @@ var I18N = {
     'common.saved': 'Saved',
     'common.loading': 'Loading',
     'common.creating': 'Creating...',
+    'notes.section': 'Notes',
+    'notes.hint': 'Select text in View mode, then right-click to add a note. Click a note to jump.',
+    'notes.add': 'Add note',
+    'notes.save': 'Save note',
+    'notes.saved': 'Note saved',
+    'notes.saveFailed': 'Failed to save note',
+    'notes.quoteLabel': 'Selection',
+    'notes.bodyLabel': 'Note',
+    'notes.jumpHint': 'Click to locate in document',
+    'notes.locateFailed': 'Original text changed; cannot locate',
+    'notes.needView': 'Switch to View mode to locate',
+    'common.cancel': 'Cancel',
     'projects.heading': 'Projects',
     'projects.emptyHeading': 'No projects found',
     'projects.emptyBody': 'Projects using Airein will appear here automatically.',
@@ -526,6 +558,18 @@ var I18N = {
     'projectDashboard.coreDeploymentEn': 'Release & Operations Guide',
     'projectDashboard.newDoc': '+ New Doc',
     'projectDashboard.plans': 'Plans',
+    'projectDashboard.tempDocs': 'Temporary docs',
+    'projectDashboard.handbooks': 'Handbooks',
+    'projectDashboard.handbookEntry': 'Open handbook',
+    'projectDashboard.archivedPlansTable': 'Archived plans',
+    'projectDashboard.colIndex': '#',
+    'projectDashboard.colTitle': 'Title',
+    'projectDashboard.colSummary': 'Summary',
+    'projectDashboard.colStatus': 'Status',
+    'projectDashboard.colCreated': 'Created',
+    'projectDashboard.colCompleted': 'Completed',
+    'projectDashboard.colPath': 'Path',
+    'projectDashboard.colModified': 'Modified',
     'docs.emptyState': 'No project documents yet. Create one from a template.',
     'docs.rootDirectory': '(root)',
     'docs.fileMeta': '{size} bytes · {modified}',
@@ -632,6 +676,8 @@ var I18N = {
     'config.activeLanguagesSaved': 'Active languages saved: {languages}',
     'config.planWorkflow': 'Plan Workflow',
     'config.pipeline': 'Pipeline',
+    'config.maxActivePlans': 'Max active plans',
+    'config.maxActivePlansHint': '0 = unlimited. When set, creating a new plan is blocked until older PNNN plans are archived.',
     'config.pipelineAuto': 'Auto (default m-feature)',
     'config.pipelineHint': 'Choose a pipeline for plan phases, or auto-match by complexity',
     'config.enforceGrilling': 'Enforce Grilling',
@@ -702,6 +748,8 @@ var I18N = {
     'progress.tabPanel': 'Board',
     'progress.tabText': 'Text',
     'progress.tabTestsLedger': 'Tests ledger',
+    'progress.tabBuglist': 'Bug list',
+    'progress.buglistNotReady': 'buglist.md not found for this plan',
     'progress.testsLedgerNotReady': 'Test ledger will appear after tests.md is created (tdd skill)',
     'progress.testsLedgerEmpty': 'tests.md has no ledger rows yet',
     'progress.testsLedgerTest': 'Test asset',
@@ -735,6 +783,12 @@ var I18N = {
   },
   zh: {
     'pageTitle': 'Airein 仪表盘',
+    'auth.title': '请输入访问口令',
+    'auth.password': '口令',
+    'auth.submit': '进入',
+    'auth.logout': '退出',
+    'auth.failed': '口令错误',
+    'auth.hint': '需要有效 token 才能访问此面板。',
     'nav.brand': 'Airein',
     'nav.projects': '项目',
     'nav.templates': '模板',
@@ -757,6 +811,18 @@ var I18N = {
     'common.saved': '已保存',
     'common.loading': '加载中',
     'common.creating': '创建中...',
+    'notes.section': '备注',
+    'notes.hint': '在查看模式下选中文字，右键即可添加备注；点击备注可跳转原文。',
+    'notes.add': '添加备注',
+    'notes.save': '保存备注',
+    'notes.saved': '备注已保存',
+    'notes.saveFailed': '保存备注失败',
+    'notes.quoteLabel': '选中内容',
+    'notes.bodyLabel': '备注',
+    'notes.jumpHint': '点击定位到原文',
+    'notes.locateFailed': '原文已变更，无法定位',
+    'notes.needView': '请切换到查看模式再定位',
+    'common.cancel': '取消',
     'projects.heading': '项目',
     'projects.emptyHeading': '没有找到项目',
     'projects.emptyBody': '使用 Airein 的项目会自动显示在这里。',
@@ -781,6 +847,18 @@ var I18N = {
     'projectDashboard.coreDeploymentEn': 'Release & Operations Guide',
     'projectDashboard.newDoc': '+ 新建文档',
     'projectDashboard.plans': '计划',
+    'projectDashboard.tempDocs': '临时文档',
+    'projectDashboard.handbooks': '操作手册',
+    'projectDashboard.handbookEntry': '打开手册',
+    'projectDashboard.archivedPlansTable': '归档计划',
+    'projectDashboard.colIndex': '序号',
+    'projectDashboard.colTitle': '标题',
+    'projectDashboard.colSummary': '摘要',
+    'projectDashboard.colStatus': '状态',
+    'projectDashboard.colCreated': '创建时间',
+    'projectDashboard.colCompleted': '完成时间',
+    'projectDashboard.colPath': '路径',
+    'projectDashboard.colModified': '修改时间',
     'projectDashboard.activePlan': '活跃计划',
     'projectDashboard.viewProgress': '查看进度',
     'projectDashboard.taskProgress': '任务进度',
@@ -890,6 +968,8 @@ var I18N = {
     'config.activeLanguagesSaved': '已保存激活语言: {languages}',
     'config.planWorkflow': '计划工作流',
     'config.pipeline': '流水线',
+    'config.maxActivePlans': '活跃计划上限',
+    'config.maxActivePlansHint': '0 = 不限制。设置后，新开计划前须先归档较早的标准计划（PNNN-*）。',
     'config.pipelineAuto': '自动 (默认 m-feature)',
     'config.pipelineHint': '选择计划阶段流水线，或按复杂度自动匹配',
     'config.enforceGrilling': '强制讨论阶段',
@@ -957,6 +1037,8 @@ var I18N = {
     'progress.tabPanel': '面板',
     'progress.tabText': '文本',
     'progress.tabTestsLedger': '测试台账',
+    'progress.tabBuglist': 'Buglist',
+    'progress.buglistNotReady': '本计划尚未创建 buglist.md',
     'progress.testsLedgerNotReady': '测试台账将在创建 tests.md 后显示（tdd skill）',
     'progress.testsLedgerEmpty': 'tests.md 尚无台账行',
     'progress.testsLedgerTest': '测试资产',
@@ -1030,11 +1112,98 @@ function updateLangToggle() {
   if (btn) btn.textContent = t('nav.langToggle');
 }
 
-// ── API ────────────────────────────────────────
+// ── Auth + API ─────────────────────────────────
+var AUTH_TOKEN_KEY = 'airein-dash-token';
+var authState = { enabled: false, authenticated: false };
+
+function getStoredAuthToken() {
+  try { return localStorage.getItem(AUTH_TOKEN_KEY) || ''; } catch (e) { return ''; }
+}
+function setStoredAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token);
+    else localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch (e) {}
+}
+function showAuthGate(show) {
+  var gate = document.getElementById('auth-gate');
+  if (!gate) return;
+  gate.style.display = show ? 'flex' : 'none';
+  var logout = document.getElementById('auth-logout');
+  if (logout) logout.style.display = (!show && authState.enabled) ? '' : 'none';
+}
 function api(method, path, body) {
-  var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+  var opts = {
+    method: method,
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin'
+  };
+  var token = getStoredAuthToken();
+  if (token) opts.headers['Authorization'] = 'Bearer ' + token;
   if (body) opts.body = JSON.stringify(body);
-  return fetch('/api' + path, opts).then(function(res) { return res.json(); });
+  return fetch('/api' + path, opts).then(function(res) {
+    if (res.status === 401 && path.indexOf('/auth/') !== 0) {
+      setStoredAuthToken('');
+      authState.authenticated = false;
+      showAuthGate(true);
+    }
+    return res.json().then(function(data) {
+      if (!res.ok && data && data.error) data._httpStatus = res.status;
+      return data;
+    });
+  });
+}
+function dashboardLogout() {
+  api('POST', '/auth/logout', {}).finally(function() {
+    setStoredAuthToken('');
+    authState.authenticated = false;
+    showAuthGate(true);
+  });
+}
+function bindAuthForm() {
+  var form = document.getElementById('auth-form');
+  if (!form || form._bound) return;
+  form._bound = true;
+  form.addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var pwd = (document.getElementById('auth-password') || {}).value || '';
+    var err = document.getElementById('auth-error');
+    api('POST', '/auth/login', { password: pwd }).then(function(data) {
+      if (data && data.ok && data.token) {
+        setStoredAuthToken(data.token);
+        authState.authenticated = true;
+        if (err) err.style.display = 'none';
+        showAuthGate(false);
+        applyI18n();
+        route();
+        return;
+      }
+      if (err) {
+        err.textContent = t('auth.failed');
+        err.style.display = 'block';
+      }
+    });
+  });
+}
+function ensureAuthenticated() {
+  bindAuthForm();
+  return api('GET', '/auth/status').then(function(st) {
+    authState.enabled = !!(st && st.enabled);
+    authState.authenticated = !!(st && st.authenticated);
+    if (!authState.enabled) {
+      showAuthGate(false);
+      return true;
+    }
+    if (authState.authenticated) {
+      showAuthGate(false);
+      return true;
+    }
+    showAuthGate(true);
+    return false;
+  }).catch(function() {
+    showAuthGate(false);
+    return true;
+  });
 }
 
 // ── Router ─────────────────────────────────────
@@ -1159,10 +1328,7 @@ function renderProjectDashboard($app, projectId) {
           '<div><h2>' + esc(project.name) + '</h2><div class="meta">' + esc(project.path) + '</div></div>' +
           '<div><a href="#/projects/' + esc(project.id) + '/config" class="btn">' + t('projectDashboard.config') + '</a></div>' +
         '</div>' +
-        docCards +
-        '<div style="margin-top:2rem;padding-top:1rem;border-top:1px solid var(--border);text-align:center">' +
-          '<a href="#/projects/' + esc(project.id) + '/docs/docs/roadmap.md" class="btn" style="font-size:.85rem">📝 记录变更</a>' +
-        '</div>';
+        docCards;
 
       // Setup doc group toggle event listeners
       setupDocGroupToggles();
@@ -1217,6 +1383,9 @@ function renderDocCards(docs, projectId, adrs, plans) {
       var planId = d.path.match(/docs\/plans\/([^\/]+)/);
       if (planId) {
         var pid = planId[1];
+        if (!/^P\d{3}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(pid)) {
+          /* non-standard plan dirs ignored */
+        } else {
         if (!groups['plan-docs'][pid]) {
           groups['plan-docs'][pid] = { docs: [], plan: null };
         }
@@ -1224,7 +1393,10 @@ function renderDocCards(docs, projectId, adrs, plans) {
         if (!groups['plan-docs'][pid].plan && plans) {
           groups['plan-docs'][pid].plan = plans.find(function(p) { return p.id === pid; });
         }
+        }
       }
+    } else if (pathLower.indexOf('docs/') === 0) {
+      /* classified later as temp docs */
     }
   });
 
@@ -1280,91 +1452,181 @@ function renderDocCards(docs, projectId, adrs, plans) {
   });
   html += '</div></div>';
 
-  // 计划文档 - 按计划分组，再按活跃/归档
-  var planIds = Object.keys(groups['plan-docs']);
-  if (planIds.length) {
-    // 分离活跃和归档计划
-    var activePlanIds = [];
-    var archivedPlanIds = [];
-
-    planIds.forEach(function(pid) {
-      var planData = groups['plan-docs'][pid];
-      var plan = planData.plan;
-      if (plan && (plan.status === 'archived' || plan.status === 'completed')) {
-        archivedPlanIds.push(pid);
-      } else {
-        activePlanIds.push(pid);
-      }
-    });
-
-    // 活跃计划
-    if (activePlanIds.length) {
-      html += '<div class="project-home-section" style="margin-bottom:1rem">' +
-        '<h4 class="doc-group-toggle" style="margin-bottom:.4rem;font-size:.85rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="plan-active-group">' +
-          '<span class="toggle-icon">▶</span> 活跃计划 <span style="color:var(--text-muted);font-size:.75rem">(' + activePlanIds.length + ')</span>' +
-        '</h4>' +
-        '<div id="plan-active-group" class="doc-group-content" style="display:none">' +
-        '<div class="grid grid-2-fixed">';
-
-      activePlanIds.forEach(function(pid) {
-        var planData = groups['plan-docs'][pid];
-        var plan = planData.plan;
-        var planId = plan ? plan.id : pid;
-        var planTitle = plan ? plan.title : pid;
-        var status = plan ? plan.status : 'unknown';
-        var complexity = plan ? plan.complexity : '';
-
-        html += '<a href="#/projects/' + esc(projectId) + '/plans/' + esc(planId) + '" class="card" style="text-decoration:none;color:inherit">' +
-          '<div style="display:flex;justify-content:space-between;align-items:start">' +
-            '<div>' +
-              '<h3>' + esc(planId) + '</h3>' +
-              '<div style="font-size:.85rem;color:var(--text-muted)">' + esc(planTitle) + '</div>' +
-            '</div>' +
-            '<div style="text-align:right">' +
-              '<span class="badge badge-' + status + '" style="font-size:.7rem">' + esc(status) + '</span>' +
-              (complexity ? '<div style="font-size:.7rem;color:var(--text-muted);margin-top:.25rem">' + esc(complexity) + '</div>' : '') +
-            '</div>' +
-          '</div>' +
-          '</a>';
-      });
-
-      html += '</div></div></div>';
-    }
-
-    // 归档计划
-    if (archivedPlanIds.length) {
-      html += '<div class="project-home-section" style="margin-bottom:1rem">' +
-        '<h4 class="doc-group-toggle" style="margin-bottom:.4rem;font-size:.85rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="plan-archived-group">' +
-          '<span class="toggle-icon">▶</span> 归档计划 <span style="color:var(--text-muted);font-size:.75rem">(' + archivedPlanIds.length + ')</span>' +
-        '</h4>' +
-        '<div id="plan-archived-group" class="doc-group-content" style="display:none">' +
-        '<div class="grid grid-2-fixed">';
-
-      archivedPlanIds.forEach(function(pid) {
-        var planData = groups['plan-docs'][pid];
-        var plan = planData.plan;
-        var planId = plan ? plan.id : pid;
-        var planTitle = plan ? plan.title : pid;
-        var status = plan ? plan.status : 'unknown';
-        var complexity = plan ? plan.complexity : '';
-
-        html += '<a href="#/projects/' + esc(projectId) + '/plans/' + esc(planId) + '" class="card" style="text-decoration:none;color:inherit">' +
-          '<div style="display:flex;justify-content:space-between;align-items:start">' +
-            '<div>' +
-              '<h3>' + esc(planId) + '</h3>' +
-              '<div style="font-size:.85rem;color:var(--text-muted)">' + esc(planTitle) + '</div>' +
-            '</div>' +
-            '<div style="text-align:right">' +
-              '<span class="badge badge-' + status + '" style="font-size:.7rem">' + esc(status) + '</span>' +
-              (complexity ? '<div style="font-size:.7rem;color:var(--text-muted);margin-top:.25rem">' + esc(complexity) + '</div>' : '') +
-            '</div>' +
-          '</div>' +
-          '</a>';
-      });
-
-      html += '</div></div></div>';
-    }
+  // Helpers (inline; mirrors scripts/lib/plan-listing.js)
+  function isStandardPlanId(id) {
+    return /^P\d{3}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(id || ''));
   }
+  function planOrdinal(id) {
+    var m = String(id || '').match(/^P(\d{3})/);
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function isArchivedStatus(st) {
+    st = String(st || '').toLowerCase();
+    return st === 'archived' || st === 'completed' || st === 'cancelled' || st === 'abandoned';
+  }
+  function sortPlanIdsDesc(ids) {
+    return ids.slice().sort(function(a, b) {
+      var d = planOrdinal(b) - planOrdinal(a);
+      return d !== 0 ? d : String(b).localeCompare(String(a));
+    });
+  }
+
+  (plans || []).forEach(function(p) {
+    if (!p || !isStandardPlanId(p.id)) return;
+    if (!groups['plan-docs'][p.id]) {
+      groups['plan-docs'][p.id] = { docs: [], plan: p };
+    } else if (!groups['plan-docs'][p.id].plan) {
+      groups['plan-docs'][p.id].plan = p;
+    }
+  });
+
+  var partitioned = (typeof partitionHandbookDocs === 'function')
+    ? partitionHandbookDocs(docs || [])
+    : { handbooks: [], tempDocs: [] };
+  var handbookGroups = partitioned.handbooks || [];
+  var tempDocs = partitioned.tempDocs || [];
+
+  var planIds = Object.keys(groups['plan-docs']).filter(isStandardPlanId);
+  var activePlanIds = [];
+  var archivedPlanIds = [];
+  planIds.forEach(function(pid) {
+    var plan = groups['plan-docs'][pid].plan;
+    var st = plan ? plan.status : 'in_progress';
+    if (isArchivedStatus(st)) archivedPlanIds.push(pid);
+    else activePlanIds.push(pid);
+  });
+  activePlanIds = sortPlanIdsDesc(activePlanIds);
+  archivedPlanIds = sortPlanIdsDesc(archivedPlanIds);
+
+  if (activePlanIds.length) {
+    html += '<div class="project-home-section" style="margin-bottom:1rem">' +
+      '<h4 class="doc-group-toggle" style="margin-bottom:.4rem;font-size:.85rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="plan-active-group">' +
+        '<span class="toggle-icon">▶</span> ' + esc(t('projectDashboard.activePlan') || '活跃计划') +
+        ' <span style="color:var(--text-muted);font-size:.75rem">(' + activePlanIds.length + ')</span>' +
+      '</h4>' +
+      '<div id="plan-active-group" class="doc-group-content" style="display:none">' +
+      '<div class="grid grid-2-fixed">';
+    activePlanIds.forEach(function(pid) {
+      var plan = groups['plan-docs'][pid].plan;
+      var planId = plan ? plan.id : pid;
+      var planTitle = plan ? plan.title : pid;
+      var status = plan ? plan.status : 'unknown';
+      var complexity = plan ? plan.complexity : '';
+      html += '<a href="#/projects/' + esc(projectId) + '/plans/' + esc(planId) + '" class="card" style="text-decoration:none;color:inherit">' +
+        '<div style="display:flex;justify-content:space-between;align-items:start">' +
+          '<div>' +
+            '<h3>' + esc(planId) + '</h3>' +
+            '<div style="font-size:.85rem;color:var(--text-muted)">' + esc(planTitle) + '</div>' +
+          '</div>' +
+          '<div style="text-align:right">' +
+            '<span class="badge badge-' + status + '" style="font-size:.7rem">' + esc(status) + '</span>' +
+            (complexity ? '<div style="font-size:.7rem;color:var(--text-muted);margin-top:.25rem">' + esc(complexity) + '</div>' : '') +
+          '</div>' +
+        '</div></a>';
+    });
+    html += '</div></div></div>';
+  }
+
+  if (archivedPlanIds.length) {
+    html += '<div class="project-home-section" style="margin-bottom:1rem">' +
+      '<h4 class="doc-group-toggle" style="margin-bottom:.4rem;font-size:.85rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="plan-archived-group">' +
+        '<span class="toggle-icon">▶</span> ' + esc(t('projectDashboard.archivedPlansTable') || '归档计划') +
+        ' <span style="color:var(--text-muted);font-size:.75rem">(' + archivedPlanIds.length + ')</span>' +
+      '</h4>' +
+      '<div id="plan-archived-group" class="doc-group-content" style="display:none;overflow-x:auto">' +
+      '<table style="width:100%;border-collapse:collapse;font-size:.85rem">' +
+        '<thead><tr style="text-align:left;border-bottom:1px solid var(--border)">' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colIndex')) + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colTitle')) + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colSummary')) + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colStatus')) + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colCreated')) + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colCompleted')) + '</th>' +
+        '</tr></thead><tbody>';
+    archivedPlanIds.forEach(function(pid) {
+      var plan = groups['plan-docs'][pid].plan || { id: pid, title: pid, status: 'archived' };
+      var summary = plan.summary || plan.title || '';
+      html += '<tr style="border-bottom:1px solid var(--border)">' +
+        '<td style="padding:.4rem"><a href="#/projects/' + esc(projectId) + '/plans/' + esc(plan.id) + '">' + esc(plan.id) + '</a></td>' +
+        '<td style="padding:.4rem">' + esc(plan.title || plan.id) + '</td>' +
+        '<td style="padding:.4rem;color:var(--text-muted)">' + esc(summary) + '</td>' +
+        '<td style="padding:.4rem">' + esc(plan.status || '') + '</td>' +
+        '<td style="padding:.4rem">' + esc(plan.createdAt || plan.updatedAt || '') + '</td>' +
+        '<td style="padding:.4rem">' + esc(plan.completedAt || plan.updatedAt || '') + '</td>' +
+      '</tr>';
+    });
+    html += '</tbody></table></div></div>';
+  }
+
+  if (handbookGroups.length) {
+    var hbTotal = 0;
+    handbookGroups.forEach(function(g) { hbTotal += (g.docs || []).length; });
+    html += '<div class="project-home-section" style="margin-bottom:1rem">' +
+      '<h4 class="doc-group-toggle" style="margin-bottom:.4rem;font-size:.85rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="handbook-docs-group">' +
+        '<span class="toggle-icon">▶</span> ' + esc(t('projectDashboard.handbooks') || '操作手册') +
+        ' <span style="color:var(--text-muted);font-size:.75rem">(' + handbookGroups.length + ' / ' + hbTotal + ')</span>' +
+      '</h4>' +
+      '<div id="handbook-docs-group" class="doc-group-content" style="display:none">';
+    handbookGroups.forEach(function(g, gi) {
+      var gid = 'handbook-folder-' + gi;
+      var readme = null;
+      (g.docs || []).forEach(function(d) {
+        var base = String(d.path || '').replace(/\\/g, '/').split('/').pop().toLowerCase();
+        if (base === 'readme.md') readme = d;
+      });
+      html += '<div style="margin-bottom:.75rem">' +
+        '<h5 class="doc-group-toggle" style="margin:.25rem 0 .4rem;font-size:.8rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="' + gid + '">' +
+          '<span class="toggle-icon">▶</span> ' + esc(g.dir) +
+          ' <span style="color:var(--text-muted);font-size:.75rem">(' + (g.docs || []).length + ')</span>' +
+          (readme
+            ? ' <a href="#/projects/' + esc(projectId) + '/docs/' + esc(readme.path) + '" style="margin-left:.5rem;font-weight:normal" onclick="event.stopPropagation()">' +
+                esc(t('projectDashboard.handbookEntry') || '打开手册') + '</a>'
+            : '') +
+        '</h5>' +
+        '<div id="' + gid + '" class="doc-group-content" style="display:none;overflow-x:auto">' +
+        '<table style="width:100%;border-collapse:collapse;font-size:.85rem">' +
+          '<thead><tr style="text-align:left;border-bottom:1px solid var(--border)">' +
+            '<th style="padding:.4rem">' + esc(t('projectDashboard.colTitle') || '标题') + '</th>' +
+            '<th style="padding:.4rem">' + esc(t('projectDashboard.colPath') || '路径') + '</th>' +
+            '<th style="padding:.4rem">' + esc(t('projectDashboard.colModified') || '修改时间') + '</th>' +
+          '</tr></thead><tbody>';
+      (g.docs || []).forEach(function(d) {
+        var filename = d.path.split('/').pop();
+        html += '<tr style="border-bottom:1px solid var(--border)">' +
+          '<td style="padding:.4rem"><a href="#/projects/' + esc(projectId) + '/docs/' + esc(d.path) + '">' + esc(filename) + '</a></td>' +
+          '<td style="padding:.4rem;color:var(--text-muted)">' + esc(d.path) + '</td>' +
+          '<td style="padding:.4rem">' + esc(d.modified || '') + '</td>' +
+        '</tr>';
+      });
+      html += '</tbody></table></div></div>';
+    });
+    html += '</div></div>';
+  }
+
+  if (tempDocs.length) {
+    html += '<div class="project-home-section" style="margin-bottom:1rem">' +
+      '<h4 class="doc-group-toggle" style="margin-bottom:.4rem;font-size:.85rem;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;gap:.25rem" data-group="temp-docs-group">' +
+        '<span class="toggle-icon">▶</span> ' + esc(t('projectDashboard.tempDocs') || '临时文档') +
+        ' <span style="color:var(--text-muted);font-size:.75rem">(' + tempDocs.length + ')</span>' +
+      '</h4>' +
+      '<div id="temp-docs-group" class="doc-group-content" style="display:none;overflow-x:auto">' +
+      '<table style="width:100%;border-collapse:collapse;font-size:.85rem">' +
+        '<thead><tr style="text-align:left;border-bottom:1px solid var(--border)">' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colTitle') || '标题') + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colPath') || '路径') + '</th>' +
+          '<th style="padding:.4rem">' + esc(t('projectDashboard.colModified') || '修改时间') + '</th>' +
+        '</tr></thead><tbody>';
+    tempDocs.forEach(function(d) {
+      var filename = d.path.split('/').pop();
+      html += '<tr style="border-bottom:1px solid var(--border)">' +
+        '<td style="padding:.4rem"><a href="#/projects/' + esc(projectId) + '/docs/' + esc(d.path) + '">' + esc(filename) + '</a></td>' +
+        '<td style="padding:.4rem;color:var(--text-muted)">' + esc(d.path) + '</td>' +
+        '<td style="padding:.4rem">' + esc(d.modified || '') + '</td>' +
+      '</tr>';
+    });
+    html += '</tbody></table></div></div>';
+  }
+
 
   if (!html) {
     return '<div class="empty" style="padding:2rem"><p>' + t('docs.emptyState') + '</p></div>';
@@ -1437,7 +1699,7 @@ function renderProjectDocEdit($app, hash) {
           '<button class="btn btn-sm" id="btn-edit">' + t('common.edit') + '</button>' +
           '<button class="btn btn-sm btn-primary" id="btn-save" style="display:none">' + t('common.save') + '</button>' +
         '</div>' +
-        '<div id="doc-rendered" class="md-content">' + renderMd(doc.content, { projectId: project.id }) + '</div>' +
+        '<div id="doc-rendered" class="md-content">' + renderMd(doc.content, { projectId: project.id, docPath: docPath }) + '</div>' +
         '<div id="doc-edit-container" style="display:none;gap:1rem">' +
           '<textarea id="doc-editor" class="editor" style="flex:1;min-height:70vh"></textarea>' +
           '<div id="doc-preview" class="md-content" style="flex:1;min-height:70vh;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);padding:1rem;background:var(--bg)"></div>' +
@@ -1450,7 +1712,10 @@ function renderProjectDocEdit($app, hash) {
       var editContainer = document.getElementById('doc-edit-container');
       var editor = document.getElementById('doc-editor');
       var preview = document.getElementById('doc-preview');
-      var mdOpts = { projectId: project.id };
+      var mdOpts = { projectId: project.id, docPath: docPath };
+      var viewMode = true;
+      var notesApiPath = '/projects/' + project.id + '/doc-notes?path=' + encodeURIComponent(docPath);
+      var _docNotesCtrl = wireDocNotes($app, rendered, notesApiPath, function() { return viewMode; });
 
       // Set initial values (preview empty until Edit — avoids dual mermaid paint)
       editor.value = doc.content || '';
@@ -1775,7 +2040,11 @@ function renderPlanDetail($app, hash) {
       if (isSingleFile) {
         var sfCont = document.getElementById('doc-content');
         if (sfCont) {
-          sfCont.innerHTML = '<div class="md-content">' + renderMd(plan.content || '', { projectId: project.id, planId: planId }) + '</div>';
+          sfCont.innerHTML = '<div class="md-content">' + renderMd(plan.content || '', {
+            projectId: project.id,
+            planId: planId,
+            docPath: 'docs/plans/' + planId + '.md',
+          }) + '</div>';
           if (typeof scheduleMermaid === 'function') scheduleMermaid(sfCont);
         }
       } else {
@@ -1847,10 +2116,12 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
   cont.innerHTML = '<div class="empty"><p>Loading...</p></div>';
   Promise.all([
     api('GET', '/projects/' + projectId + '/plans/' + planId + '/tasks'),
-    api('GET', '/projects/' + projectId + '/plans/' + planId + '/tests-ledger')
+    api('GET', '/projects/' + projectId + '/plans/' + planId + '/tests-ledger'),
+    api('GET', '/projects/' + projectId + '/plans/' + planId + '/buglist')
   ]).then(function(results) {
     var taskData = results[0] || {};
     var ledgerData = results[1] || { hasTestsDoc: false, entries: [], groups: [] };
+    var buglistData = results[2] || { hasBuglistDoc: false, content: '' };
     var total = taskData.total || 0;
     var completed = taskData.completed || 0;
     var inProgress = taskData.inProgress || 0;
@@ -1860,6 +2131,9 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
     var showLedger = window.ProgressPanel && window.ProgressPanel.shouldShowTestsLedger
       ? window.ProgressPanel.shouldShowTestsLedger(taskData)
       : showTasks;
+    var showBuglist = window.ProgressPanel && window.ProgressPanel.shouldShowBuglist
+      ? window.ProgressPanel.shouldShowBuglist(buglistData)
+      : !!(buglistData && buglistData.hasBuglistDoc);
     var panelHtml = showTasks
       ? window.ProgressPanel.renderPanelBoard(taskData, t)
       : '';
@@ -1875,8 +2149,25 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
     var ledgerHtml = showLedger && window.ProgressPanel && window.ProgressPanel.renderTestsLedger
       ? window.ProgressPanel.renderTestsLedger(ledgerData, t, esc, { taskNameById: taskNameById })
       : '';
+    var buglistMdOpts = {
+      projectId: projectId,
+      planId: planId,
+      docPath: 'docs/plans/' + planId + '/buglist.md',
+    };
+    var buglistHtml = showBuglist && window.ProgressPanel && window.ProgressPanel.renderBuglist
+      ? window.ProgressPanel.renderBuglist(
+          buglistData,
+          t,
+          esc,
+          renderMd(buglistData.content || '', buglistMdOpts)
+        )
+      : '';
     var mdContent = plan.progress || '';
-    var mdOpts = { projectId: projectId, planId: planId };
+    var mdOpts = {
+      projectId: projectId,
+      planId: planId,
+      docPath: 'docs/plans/' + planId + '/progress.md',
+    };
     var summaryHtml = showTasks
       ? ('<div id="progress-summary" class="card" style="margin-bottom:1rem">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">' +
@@ -1899,10 +2190,12 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
         '<button type="button" class="tab active" id="plan-progress-tab-panel-btn">' + t('progress.tabPanel') + '</button>' +
         '<button type="button" class="tab" id="plan-progress-tab-text-btn">' + t('progress.tabText') + '</button>' +
         (showLedger ? ('<button type="button" class="tab" id="plan-progress-tab-ledger-btn">' + t('progress.tabTestsLedger') + '</button>') : '') +
+        (showBuglist ? ('<button type="button" class="tab" id="plan-progress-tab-buglist-btn">' + t('progress.tabBuglist') + '</button>') : '') +
         '<button type="button" class="tab" id="plan-progress-tab-md-btn">progress.md</button>' +
       '</div>')
       : ('<div class="tabs" style="margin-bottom:1rem">' +
-        '<button type="button" class="tab active" id="plan-progress-tab-md-btn">progress.md</button>' +
+        (showBuglist ? ('<button type="button" class="tab" id="plan-progress-tab-buglist-btn">' + t('progress.tabBuglist') + '</button>') : '') +
+        '<button type="button" class="tab' + (showBuglist ? '' : ' active') + '" id="plan-progress-tab-md-btn">progress.md</button>' +
       '</div>');
     cont.innerHTML =
       summaryHtml +
@@ -1910,6 +2203,7 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
       (showTasks ? ('<div id="plan-progress-tab-panel">' + panelHtml + '</div>' +
       '<div id="plan-progress-tab-text" style="display:none">' + textHtml + '</div>') : '') +
       (showLedger ? ('<div id="plan-progress-tab-ledger" style="display:none">' + ledgerHtml + '</div>') : '') +
+      (showBuglist ? ('<div id="plan-progress-tab-buglist" style="display:none">' + buglistHtml + '</div>') : '') +
       '<div id="plan-progress-tab-md"' + (showTasks ? ' style="display:none"' : '') + '>' +
         '<div style="display:flex;gap:.5rem;margin-bottom:.5rem">' +
           '<button class="btn btn-sm btn-primary" id="btn-view">' + t('common.view') + '</button>' +
@@ -1927,22 +2221,29 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
       var panelEl = document.getElementById('plan-progress-tab-panel');
       var textEl = document.getElementById('plan-progress-tab-text');
       var ledgerEl = document.getElementById('plan-progress-tab-ledger');
+      var buglistEl = document.getElementById('plan-progress-tab-buglist');
       var mdEl = document.getElementById('plan-progress-tab-md');
       var bPanel = document.getElementById('plan-progress-tab-panel-btn');
       var bText = document.getElementById('plan-progress-tab-text-btn');
       var bLedger = document.getElementById('plan-progress-tab-ledger-btn');
+      var bBuglist = document.getElementById('plan-progress-tab-buglist-btn');
       var bMd = document.getElementById('plan-progress-tab-md-btn');
-      if (!mdEl && !ledgerEl) return;
+      if (!mdEl && !ledgerEl && !buglistEl) return;
       if (panelEl) panelEl.style.display = which === 'panel' ? '' : 'none';
       if (textEl) textEl.style.display = which === 'text' ? '' : 'none';
       if (ledgerEl) ledgerEl.style.display = which === 'ledger' ? '' : 'none';
+      if (buglistEl) buglistEl.style.display = which === 'buglist' ? '' : 'none';
       if (mdEl) mdEl.style.display = which === 'md' ? '' : 'none';
       if (bPanel) bPanel.classList.toggle('active', which === 'panel');
       if (bText) bText.classList.toggle('active', which === 'text');
       if (bLedger) bLedger.classList.toggle('active', which === 'ledger');
+      if (bBuglist) bBuglist.classList.toggle('active', which === 'buglist');
       if (bMd) bMd.classList.toggle('active', which === 'md');
       if (which === 'md' && typeof scheduleMermaid === 'function') {
         scheduleMermaid(document.getElementById('doc-rendered'));
+      }
+      if (which === 'buglist' && buglistEl && typeof scheduleMermaid === 'function') {
+        scheduleMermaid(buglistEl);
       }
       if (which === 'panel' && panelEl && typeof scheduleMermaid === 'function') {
         scheduleMermaid(panelEl);
@@ -1952,10 +2253,12 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
     var bPanel0 = document.getElementById('plan-progress-tab-panel-btn');
     var bText0 = document.getElementById('plan-progress-tab-text-btn');
     var bLedger0 = document.getElementById('plan-progress-tab-ledger-btn');
+    var bBuglist0 = document.getElementById('plan-progress-tab-buglist-btn');
     var bMd0 = document.getElementById('plan-progress-tab-md-btn');
     if (bPanel0) bPanel0.onclick = function() { showPlanProgressTab('panel'); };
     if (bText0) bText0.onclick = function() { showPlanProgressTab('text'); };
     if (bLedger0) bLedger0.onclick = function() { showPlanProgressTab('ledger'); };
+    if (bBuglist0) bBuglist0.onclick = function() { showPlanProgressTab('buglist'); };
     if (bMd0) bMd0.onclick = function() { showPlanProgressTab('md'); };
 
     if (showTasks && typeof scheduleMermaid === 'function') {
@@ -2012,6 +2315,20 @@ function renderPlanProgressEmbedded(plan, planId, projectId) {
   });
 }
 
+
+function wireDocNotes(hostEl, renderedEl, notesApiPath, isViewMode) {
+  if (typeof mountDocNotes !== 'function') return null;
+  return mountDocNotes({
+    hostEl: hostEl,
+    renderedEl: renderedEl,
+    notesApiPath: notesApiPath,
+    isViewMode: isViewMode,
+    api: api,
+    t: t,
+    esc: esc,
+    toast: toast
+  });
+}
 function renderDocView(plan, docName, planId, projectId, subDocs) {
   // P006: Progress doc tab embeds task board (面板/文本), not only progress.md
   if (docName === 'progress') {
@@ -2021,7 +2338,11 @@ function renderDocView(plan, docName, planId, projectId, subDocs) {
 
   var content = plan[docName] || '';
   var currentSubDoc = docName;  // mutable: tracks the doc currently displayed/edited
-  var mdOpts = { projectId: projectId, planId: planId };
+  var mdOpts = {
+    projectId: projectId,
+    planId: planId,
+    docPath: 'docs/plans/' + planId + '/' + docName + '.md',
+  };
   var cont = document.getElementById('doc-content');
   if (!cont) return;
   cont.innerHTML =
@@ -2043,6 +2364,12 @@ function renderDocView(plan, docName, planId, projectId, subDocs) {
     scheduleMermaid(document.getElementById('doc-rendered'));
   }
 
+  var viewMode = true;
+  var notesApiFor = function(doc) {
+    return '/projects/' + projectId + '/plans/' + planId + '/notes/' + doc;
+  };
+  var _docNotesCtrl = null;
+
   // Wire sub-doc tab clicks
   var tabs = cont.querySelectorAll('.subdoc-tab');
   tabs.forEach(function(tab) {
@@ -2062,6 +2389,7 @@ function renderDocView(plan, docName, planId, projectId, subDocs) {
           }
           if (ed.style.display !== 'none') autoGrowTextarea(ed);
           currentSubDoc = targetDoc;
+          if (_docNotesCtrl && _docNotesCtrl.setApiPath) _docNotesCtrl.setApiPath(notesApiFor(currentSubDoc));
         }
       });
     };
@@ -2074,6 +2402,8 @@ function renderDocView(plan, docName, planId, projectId, subDocs) {
   var editContainer = document.getElementById('doc-edit-container');
   var editor = document.getElementById('doc-editor');
   var preview = document.getElementById('doc-preview');
+  document.getElementById('btn-view').classList.add('btn-primary');
+  _docNotesCtrl = wireDocNotes(cont, rendered, notesApiFor(currentSubDoc), function() { return viewMode; });
 
   // Real-time preview on input (debounce mermaid — expensive)
   var _previewMmTimer = null;
@@ -2162,10 +2492,12 @@ function renderProgress($app, progressRef) {
       // Fetch tasks
       Promise.all([
         api('GET', '/projects/' + project.id + '/plans/' + planId + '/tasks'),
-        api('GET', '/projects/' + project.id + '/plans/' + planId + '/tests-ledger')
+        api('GET', '/projects/' + project.id + '/plans/' + planId + '/tests-ledger'),
+        api('GET', '/projects/' + project.id + '/plans/' + planId + '/buglist')
       ]).then(function(results) {
         var taskData = results[0] || {};
         var ledgerData = results[1] || { hasTestsDoc: false, entries: [], groups: [] };
+        var buglistData = results[2] || { hasBuglistDoc: false, content: '' };
         var total = taskData.total || 0;
         var completed = taskData.completed || 0;
         var inProgress = taskData.inProgress || 0;
@@ -2175,6 +2507,9 @@ function renderProgress($app, progressRef) {
         var showLedger = window.ProgressPanel && window.ProgressPanel.shouldShowTestsLedger
           ? window.ProgressPanel.shouldShowTestsLedger(taskData)
           : showTasks;
+        var showBuglist = window.ProgressPanel && window.ProgressPanel.shouldShowBuglist
+          ? window.ProgressPanel.shouldShowBuglist(buglistData)
+          : !!(buglistData && buglistData.hasBuglistDoc);
         var taskNameById = {};
         if (window.ProgressPanel && window.ProgressPanel.flattenTasks) {
           window.ProgressPanel.flattenTasks(taskData).forEach(function (node) {
@@ -2183,6 +2518,18 @@ function renderProgress($app, progressRef) {
         }
         var ledgerHtml = showLedger && window.ProgressPanel && window.ProgressPanel.renderTestsLedger
           ? window.ProgressPanel.renderTestsLedger(ledgerData, t, esc, { taskNameById: taskNameById })
+          : '';
+        var buglistHtml = showBuglist && window.ProgressPanel && window.ProgressPanel.renderBuglist
+          ? window.ProgressPanel.renderBuglist(
+              buglistData,
+              t,
+              esc,
+              renderMd(buglistData.content || '', {
+                projectId: project.id,
+                planId: planId,
+                docPath: 'docs/plans/' + planId + '/buglist.md',
+              })
+            )
           : '';
 
         var html =
@@ -2210,6 +2557,7 @@ function renderProgress($app, progressRef) {
             '<button type="button" class="tab active" id="progress-tab-panel-btn" data-progress-tab="panel">' + t('progress.tabPanel') + '</button>' +
             '<button type="button" class="tab" id="progress-tab-text-btn" data-progress-tab="text">' + t('progress.tabText') + '</button>' +
             (showLedger ? ('<button type="button" class="tab" id="progress-tab-ledger-btn" data-progress-tab="ledger">' + t('progress.tabTestsLedger') + '</button>') : '') +
+            (showBuglist ? ('<button type="button" class="tab" id="progress-tab-buglist-btn" data-progress-tab="buglist">' + t('progress.tabBuglist') + '</button>') : '') +
           '</div>' +
           '<div id="progress-tab-panel">' +
             window.ProgressPanel.renderPanelBoard(taskData, t) +
@@ -2217,7 +2565,8 @@ function renderProgress($app, progressRef) {
           '<div id="progress-tab-text" style="display:none">' +
             window.ProgressPanel.renderTextList(taskData, t, esc) +
           '</div>' +
-          (showLedger ? ('<div id="progress-tab-ledger" style="display:none">' + ledgerHtml + '</div>') : '');
+          (showLedger ? ('<div id="progress-tab-ledger" style="display:none">' + ledgerHtml + '</div>') : '') +
+          (showBuglist ? ('<div id="progress-tab-buglist" style="display:none">' + buglistHtml + '</div>') : '');
         } else {
           html +=
           '<div class="empty" style="margin-bottom:1rem"><p>' + t('progress.tasksNotReady') + '</p></div>';
@@ -2228,24 +2577,32 @@ function renderProgress($app, progressRef) {
           var panelBtn = document.getElementById('progress-tab-panel-btn');
           var textBtn = document.getElementById('progress-tab-text-btn');
           var ledgerBtn = document.getElementById('progress-tab-ledger-btn');
+          var buglistBtn = document.getElementById('progress-tab-buglist-btn');
           var panelEl = document.getElementById('progress-tab-panel');
           var textEl = document.getElementById('progress-tab-text');
           var ledgerEl = document.getElementById('progress-tab-ledger');
-          if (!panelBtn && !textBtn && !ledgerBtn) return;
+          var buglistEl = document.getElementById('progress-tab-buglist');
+          if (!panelBtn && !textBtn && !ledgerBtn && !buglistBtn) return;
           function show(tab) {
             if (panelEl) panelEl.style.display = tab === 'panel' ? '' : 'none';
             if (textEl) textEl.style.display = tab === 'text' ? '' : 'none';
             if (ledgerEl) ledgerEl.style.display = tab === 'ledger' ? '' : 'none';
+            if (buglistEl) buglistEl.style.display = tab === 'buglist' ? '' : 'none';
             if (panelBtn) panelBtn.classList.toggle('active', tab === 'panel');
             if (textBtn) textBtn.classList.toggle('active', tab === 'text');
             if (ledgerBtn) ledgerBtn.classList.toggle('active', tab === 'ledger');
+            if (buglistBtn) buglistBtn.classList.toggle('active', tab === 'buglist');
             if (tab === 'panel' && panelEl && typeof scheduleMermaid === 'function') {
               scheduleMermaid(panelEl);
+            }
+            if (tab === 'buglist' && buglistEl && typeof scheduleMermaid === 'function') {
+              scheduleMermaid(buglistEl);
             }
           }
           if (panelBtn) panelBtn.onclick = function () { show('panel'); };
           if (textBtn) textBtn.onclick = function () { show('text'); };
           if (ledgerBtn) ledgerBtn.onclick = function () { show('ledger'); };
+          if (buglistBtn) buglistBtn.onclick = function () { show('buglist'); };
           if (showTasks && panelEl && typeof scheduleMermaid === 'function') scheduleMermaid(panelEl);
         })();
 
@@ -2939,7 +3296,13 @@ function planWorkflowForm(raw, eff) {
       '<div><label style="margin-bottom:0">' + t('config.enforceGrilling') + '</label>' +
         '<div class="hint" style="margin-top:2px">' + t('config.enforceGrillingHint') + '</div></div>' +
       '<input type="checkbox" id="enforce-grilling" data-path="planWorkflow.enforceGrilling"' + (grilling ? ' checked' : '') + '>' +
-    '</div>';
+    '</div>' +
+    '<div class="form-group"><label>' + t('config.maxActivePlans') + '</label>' +
+      '<input type="number" id="max-active-plans" data-path="planWorkflow.maxActivePlans" min="0" step="1" value="' +
+        ((raw.planWorkflow && raw.planWorkflow.maxActivePlans != null)
+          ? Number(raw.planWorkflow.maxActivePlans)
+          : ((eff.planWorkflow && eff.planWorkflow.maxActivePlans) || 0)) + '">' +
+      '<div class="hint">' + t('config.maxActivePlansHint') + '</div></div>';
 }
 
 function wirePipelineSelector() {
@@ -3616,8 +3979,10 @@ document.addEventListener('click', function(e) {
 
 // ── Init ───────────────────────────────────────
 window.addEventListener('hashchange', route);
-applyI18n();
-route();
+ensureAuthenticated().then(function(ok) {
+  applyI18n();
+  if (ok) route();
+});
 </script>
 </body>
 </html>

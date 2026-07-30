@@ -21,6 +21,24 @@
       .replace(/\*(.+?)\*/g, '<em>$1</em>');
   }
 
+  function joinRel(baseDir, rel) {
+    if (typeof joinRelative === 'function') return joinRelative(baseDir, rel);
+    rel = String(rel || '').replace(/^\.\//, '');
+    var parts = baseDir ? String(baseDir).split('/') : [];
+    var segs = rel.split('/');
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      if (s === '.' || s === '') continue;
+      if (s === '..') {
+        if (!parts.length) return null;
+        parts.pop();
+        continue;
+      }
+      parts.push(s);
+    }
+    return parts.join('/');
+  }
+
   function rewriteDocHref(url, opts) {
     opts = opts || {};
     var projectId = opts.projectId;
@@ -55,6 +73,29 @@
         '/docs/docs/plans/' + encodeURIComponent(opts.planId) + '/' + encodeURIComponent(file);
     }
     return u;
+  }
+
+  /**
+   * Rewrite markdown image URLs to Dashboard media API when relative to a project doc.
+   * Absolute http(s)/data URLs are left unchanged.
+   */
+  function rewriteMediaSrc(url, opts) {
+    opts = opts || {};
+    var u = String(url || '').trim().split(/[?#]/)[0];
+    if (!u) return u;
+    if (/^https?:\/\//i.test(u) || /^data:/i.test(u)) return u;
+    var projectId = opts.projectId;
+    if (!projectId) return u;
+    var docPath = opts.docPath || '';
+    var slash = docPath.lastIndexOf('/');
+    var baseDir = slash >= 0 ? docPath.slice(0, slash) : '';
+    var resolved = joinRel(baseDir, u);
+    if (!resolved) return u;
+    if (!/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(resolved)) return u;
+    var segments = resolved.split('/').filter(Boolean).map(function (s) {
+      return encodeURIComponent(s);
+    });
+    return '/api/projects/' + encodeURIComponent(projectId) + '/files/' + segments.join('/');
   }
 
   function renderMd(md, opts) {
@@ -127,6 +168,13 @@
 
     html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+    // Images before links — otherwise ![alt](url) becomes !<a>...</a>
+    html = html.replace(/!\[([^\]]*)\]\(([^)]+)(?:\s+"([^"]+)")?\)/g, function (_, alt, url, title) {
+      var src = rewriteMediaSrc(url, opts);
+      return '<img src="' + esc(src) + '" alt="' + esc(alt) + '"' +
+        (title ? ' title="' + esc(title) + '"' : '') + '>';
+    });
 
     html = html.replace(/\[([^\]]+)\]\(([^)]+)(?:\s+"([^"]+)")?\)/g, function (_, text, url, title) {
       var href = rewriteDocHref(url, opts);
@@ -328,6 +376,7 @@
     renderMd: renderMd,
     paintMd: paintMd,
     rewriteDocHref: rewriteDocHref,
+    rewriteMediaSrc: rewriteMediaSrc,
     scheduleMermaid: scheduleMermaid,
     runMermaidIn: runMermaidIn,
     onMermaidReady: onMermaidReady,

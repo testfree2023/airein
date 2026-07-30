@@ -120,6 +120,16 @@ bash ~/.airein/dashboard/start.sh          # after install (lives under ~/.airei
 
 Browser auto-opens at `http://localhost:3456`. LAN: `bash ~/.airein/dashboard/start.sh --lan`.
 
+**Password gate (off by default):** local/LAN use needs no login. Enable only when the panel is exposed (public host / untrusted network)—both an explicit switch and a password are required:
+
+```bash
+export DASHBOARD_AUTH_PASSWORD='your-pass'
+bash ~/.airein/dashboard/start.sh --bg --auth
+# equiv: DASHBOARD_AUTH=1 + DASHBOARD_AUTH_PASSWORD, or config.json dashboard.auth.enabled
+```
+
+Login issues a short-lived HMAC token (Cookie / Bearer, 7 days default). See [dashboard/README.md](dashboard/README.md).
+
 How light: **zero npm dependencies** (pure Node built-in `http`), **single-file SPA** (one `index.html` with inline CSS+JS, no build step), hash routing. Nothing to install — `node` runs it.
 
 What it does:

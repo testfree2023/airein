@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { isStandardPlanId, isArchivedPlanStatus } = require('./plan-listing');
 
 /**
  * Normalize progress.md format to canonical (no leading whitespace on key-value lines).
@@ -52,6 +53,7 @@ function findActivePlan(projectDir) {
     const entries = fs.readdirSync(plansDir, { withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
+      if (!isStandardPlanId(entry.name)) continue;
       const progressPath = path.join(plansDir, entry.name, 'progress.md');
       if (!fs.existsSync(progressPath)) continue;
       const rawContent = fs.readFileSync(progressPath, 'utf8');
@@ -61,7 +63,7 @@ function findActivePlan(projectDir) {
         try { fs.writeFileSync(progressPath, content, 'utf8'); } catch {}
       }
       const status = getStatus(content);
-      if (status === 'archived') continue;
+      if (isArchivedPlanStatus(status)) continue;
       // Task stats alone do not retire a plan: status=in_progress stays active
       // until explicit archive (dogfood plan-gate blind spot, 2026-07-11).
       if (isPlanCompleted(content) && status !== 'in_progress') continue;

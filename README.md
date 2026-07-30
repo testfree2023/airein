@@ -119,6 +119,16 @@ bash ~/.airein/dashboard/start.sh          # 安装后推荐（部署在 ~/.aire
 
 浏览器自动打开 `http://localhost:3456`。LAN 访问：`bash ~/.airein/dashboard/start.sh --lan`。
 
+**口令门禁（默认关闭）**：本地/内网一般不需要登录。仅在面板暴露到公网或不可信网络时开启——须同时给出开关与口令：
+
+```bash
+export DASHBOARD_AUTH_PASSWORD='your-pass'
+bash ~/.airein/dashboard/start.sh --bg --auth
+# 等价：DASHBOARD_AUTH=1 + DASHBOARD_AUTH_PASSWORD，或 config.json 里 dashboard.auth.enabled
+```
+
+登录后签发短期 HMAC token（Cookie / Bearer，默认 7 天）。详见 [dashboard/README.md](dashboard/README.md)。
+
 它有多轻：**零 npm 依赖**（纯 Node 内建 `http`）、**单文件 SPA**（一个 `index.html` 内嵌 CSS+JS，无构建步骤）、hash 路由。不需要装任何东西，`node` 一跑就起来。
 
 它能做什么：

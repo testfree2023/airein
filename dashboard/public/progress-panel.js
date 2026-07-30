@@ -52,6 +52,36 @@
     return shouldShowTaskProgress(taskData);
   }
 
+  /**
+   * Buglist tab: show when plan has docs/plans/<id>/buglist.md.
+   * @param {{hasBuglistDoc?: boolean}|null} buglistData
+   * @returns {boolean}
+   */
+  function shouldShowBuglist(buglistData) {
+    return !!(buglistData && buglistData.hasBuglistDoc === true);
+  }
+
+  /**
+   * Render buglist.md body (HTML already produced by renderMd) or empty state.
+   * @param {{hasBuglistDoc?: boolean, content?: string}|null} buglistData
+   * @param {function} t
+   * @param {function} [escFn]
+   * @param {string} [renderedHtml] - output of renderMd(content)
+   * @returns {string}
+   */
+  function renderBuglist(buglistData, t, escFn, renderedHtml) {
+    const escape = typeof escFn === 'function' ? escFn : esc;
+    const translate = typeof t === 'function' ? t : function (k) { return k; };
+    if (!shouldShowBuglist(buglistData)) {
+      return '<div class="empty"><p>' + escape(translate('progress.buglistNotReady')) + '</p></div>';
+    }
+    if (renderedHtml) {
+      return '<div class="md-content progress-buglist">' + renderedHtml + '</div>';
+    }
+    const raw = buglistData.content || '';
+    return '<div class="md-content progress-buglist"><pre>' + escape(raw) + '</pre></div>';
+  }
+
 
   /**
    * Mermaid-safe node id from task id (e.g. 1.1 → T1_1).
@@ -391,6 +421,8 @@
     flattenTasks: flattenTasks,
     shouldShowTaskProgress: shouldShowTaskProgress,
     shouldShowTestsLedger: shouldShowTestsLedger,
+    shouldShowBuglist: shouldShowBuglist,
+    renderBuglist: renderBuglist,
     mermaidNodeId: mermaidNodeId,
     buildDependencyMermaid: buildDependencyMermaid,
     renderPanelBoard: renderPanelBoard,

@@ -207,6 +207,26 @@ bash ~/.airein/dashboard/start.sh --bg --lan   # 默认 http://localhost:3456
 
 端口可配。安全设计：Host/Origin 头校验（DNS rebinding + CSRF 防护）、严格 Content-Type、`exec` 去 shell 化、TTL 缓存。详见 [design.md](design.md#dashboard-架构)。
 
+### 公网 / 不可信网络：口令门禁（opt-in）
+
+**默认不开启认证**（只配口令也不会开）。公网反代或不可信网段部署时，显式打开开关并设置口令：
+
+```bash
+export DASHBOARD_AUTH_PASSWORD='your-pass'
+bash ~/.airein/dashboard/start.sh --bg --auth
+# 或 systemd EnvironmentFile：
+#   DASHBOARD_AUTH=1
+#   DASHBOARD_AUTH_PASSWORD=...
+```
+
+| 开关 | 说明 |
+|------|------|
+| `--auth` / `DASHBOARD_AUTH=1` / `config.dashboard.auth.enabled` | 显式启用门禁 |
+| `DASHBOARD_AUTH_PASSWORD` / `config.dashboard.auth.password` | 共享口令（启用时必填） |
+| `DASHBOARD_AUTH_TTL_SECONDS` | token 有效期（默认 7 天） |
+
+登录：面板口令框，或 `POST /api/auth/login` `{ "password": "..." }` → HMAC token（HttpOnly Cookie + Bearer）。未带 token 的 `/api/*` 返回 401。细节见 [dashboard/README.md](../dashboard/README.md)。
+
 ## 跨平台注意事项
 
 | 平台 | 注意 |

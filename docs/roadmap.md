@@ -41,7 +41,7 @@ airein v0.1.0 是首个开源版本，定位为「套在 Claude Code 之上的�
 ### v0.3（中期）
 
 - **扩展更多宿主**：在 v0.2 四宿主适配层（CUR/CDX/CB/OC）基础上，扩展更多 AI 编码助手（Windsurf、Trae 等）；Gemini CLI 视 Antigravity CLI 走向决定是否回填
-- **团队协作**：共享 quality.json profile、团队规范模板库、统一配置分发
+- **团队协作**：见独立产品 **AI Rein Team**（仓库 airein-team）；个人版不承载 buglist/门铃巡检
 - **企业功能**：RBAC、审计日志、合规模块（v0.x 明确 out of scope，企业版方向）
 
 ### v1.0（远期）
@@ -96,6 +96,8 @@ airein v0.1.0 是首个开源版本，定位为「套在 Claude Code 之上的�
 
 ### Recent Changes
 
+- **2026-07-22** cancel 废弃 P010 Bug Patrol —— 个人版不做 buglist/门铃；协作归属 AI Rein Team（airein-team）。
+- **2026-07-21** `plan` 启动 P010 Bug Patrol（docs/bugs + Dashboard spawn + `claude -p`）—— grilling 进行中。触发：1.0 后小问题洪峰；Agents Team 需 bug-fixer；事件驱动代替 LLM 定时空扫。
 - **2026-07-21** `release` VERSION **2.06 → 2.07** —— progress 审批门禁（Status 先行 + tasks 格式只卡审批）+ 货架/一键安装 UX + P009 L1 plugin 归档合入。
 - **2026-07-21** `archive` 归档 P009 市场上架准备（19/19）—— Anthropic 提交 pending review；三车道 + L1 plugin bridge + kernel-ready；**不**标硬上架（macOS E3 未跑）。
 - **2026-07-20** plan 启动 P009 市场上架准备（体验门槛 + 上架 MVP）—— grilling 进行中。前置：货架基建 topics/homepage/v2.06 Release 已用 Playwright 落地；本地货架文档待合入。

@@ -247,3 +247,45 @@ describe('progress-panel helpers', suite => {
     assertContains(html, '通过', 'localized status');
   });
 });
+
+describe('progress-panel buglist tab', suite => {
+  suite.test('shouldShowBuglist: only when hasBuglistDoc', () => {
+    assertEqual(panel.shouldShowBuglist(null), false, 'null');
+    assertEqual(panel.shouldShowBuglist({}), false, 'empty');
+    assertEqual(panel.shouldShowBuglist({ hasBuglistDoc: false }), false, 'false');
+    assertEqual(panel.shouldShowBuglist({ hasBuglistDoc: true }), true, 'true');
+  });
+
+  suite.test('renderBuglist: empty state without doc', () => {
+    const html = panel.renderBuglist(
+      { hasBuglistDoc: false },
+      function (k) { return k === 'progress.buglistNotReady' ? 'No buglist' : k; },
+      function (x) { return String(x); }
+    );
+    assertContains(html, 'No buglist', 'empty copy');
+    assertContains(html, 'empty', 'empty class');
+  });
+
+  suite.test('renderBuglist: wraps rendered markdown HTML', () => {
+    const html = panel.renderBuglist(
+      { hasBuglistDoc: true, content: '# Bugs' },
+      function (k) { return k; },
+      function (x) { return String(x); },
+      '<h1>Bugs</h1>'
+    );
+    assertContains(html, 'progress-buglist', 'root class');
+    assertContains(html, '<h1>Bugs</h1>', 'keeps rendered body');
+    assertOk(html.indexOf('<pre>') < 0, 'not fallback pre when html given');
+  });
+
+  suite.test('index.html wires buglist API + tab', () => {
+    const html = fs.readFileSync(
+      path.join(projectRoot(), 'dashboard', 'public', 'index.html'),
+      'utf8'
+    );
+    assertOk(html.includes("/plans/' + planId + '/buglist'") || html.includes('/buglist'), 'fetches buglist API');
+    assertOk(html.includes('progress.tabBuglist') || html.includes('plan-progress-tab-buglist'), 'tab id/i18n');
+    assertOk(html.includes('shouldShowBuglist'), 'uses shouldShowBuglist');
+  });
+});
+

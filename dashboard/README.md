@@ -18,6 +18,40 @@ Opens automatically at `http://localhost:3456`. Background + LAN: `bash ~/.airei
 |------|---------|-------------|
 | `--port` | 3456 | HTTP port |
 | `--help` | | Show usage |
+| `--auth` | off | Enable password → token gate (also set `DASHBOARD_AUTH_PASSWORD`) |
+
+### Password gate (opt-in)
+
+Auth is **off by default** — a password alone does **not** enable the gate. Enable only when exposing the panel (public host / untrusted network). You need **both** an explicit switch and a password:
+
+| Switch (any one) | Password |
+|------------------|----------|
+| `--auth` CLI / `start.sh --auth` | `DASHBOARD_AUTH_PASSWORD` |
+| `DASHBOARD_AUTH=1` (or `true` / `yes` / `on`) | or `config.json` → `dashboard.auth.password` |
+| `config.json` → `dashboard.auth.enabled: true` | |
+
+```bash
+export DASHBOARD_AUTH_PASSWORD='your-pass'
+bash ~/.airein/dashboard/start.sh --bg --auth
+# equivalent:
+# DASHBOARD_AUTH=1 DASHBOARD_AUTH_PASSWORD='...' node server.js --auth
+```
+
+`~/.airein/dashboard/config.json` example:
+
+```json
+{
+  "dashboard": {
+    "auth": {
+      "enabled": true,
+      "password": "your-pass",
+      "ttlSeconds": 604800
+    }
+  }
+}
+```
+
+Login via UI or `POST /api/auth/login` `{ "password": "..." }` → HMAC token (HttpOnly Cookie + `Authorization: Bearer`). TTL default 7 days (`DASHBOARD_AUTH_TTL_SECONDS` / `ttlSeconds`). Logout: UI button or `POST /api/auth/logout`. Unauthenticated `/api/*` → `401`.
 
 ## Features
 

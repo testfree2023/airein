@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  describe, assertOk, assertContains, assertNotContains, printSummary, projectRoot,
+  describe, assertOk, assertEqual, assertContains, assertNotContains, printSummary, projectRoot,
 } = require('../../test/helpers');
 
 const mdRender = require(path.join(projectRoot(), 'dashboard', 'public', 'md-render.js'));
@@ -157,6 +157,50 @@ describe('md-render: skip hidden preview mermaid hosts', (suite) => {
     assertOk(
       !src.includes("setAttribute('data-processed', 'pending')"),
       'does not pre-set data-processed (mermaid would skip)',
+    );
+  });
+});
+
+describe('md-render: markdown images', (suite) => {
+  suite.test('exports rewriteMediaSrc', () => {
+    assertOk(typeof mdRender.rewriteMediaSrc === 'function', 'rewriteMediaSrc function');
+  });
+
+  suite.test('![alt](./assets/x.png) becomes <img> with project file API src', () => {
+    const html = mdRender.renderMd(
+      'See ![screen](./assets/special-refund-app-manual/01.png)',
+      {
+        projectId: 'f--codes-home-work-huaqing-JuXu',
+        docPath: 'docs/特批退货APP使用说明书.md',
+      },
+    );
+    assertContains(html, '<img ', 'img tag');
+    assertContains(html, 'alt="screen"', 'alt attribute');
+    assertContains(
+      html,
+      'src="/api/projects/f--codes-home-work-huaqing-JuXu/files/docs/assets/special-refund-app-manual/01.png"',
+      'rewrites relative image to /files API',
+    );
+    assertNotContains(html, '<a href=', 'image must not become a link');
+  });
+
+  suite.test('absolute http(s) image urls stay unchanged', () => {
+    const html = mdRender.renderMd(
+      '![x](https://cdn.example/a.png)',
+      { projectId: 'proj', docPath: 'docs/a.md' },
+    );
+    assertContains(html, 'src="https://cdn.example/a.png"', 'keeps absolute src');
+  });
+
+  suite.test('rewriteMediaSrc joins against doc directory', () => {
+    const src = mdRender.rewriteMediaSrc('./assets/a.png', {
+      projectId: 'p1',
+      docPath: 'docs/manual.md',
+    });
+    assertEqual(
+      src,
+      '/api/projects/p1/files/docs/assets/a.png',
+      'relative to docs/',
     );
   });
 });
