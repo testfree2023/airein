@@ -96,6 +96,7 @@ airein v0.1.0 是首个开源版本，定位为「套在 Claude Code 之上的�
 
 ### Recent Changes
 
+- **2026-07-31** `release` VERSION **2.07 → 2.08** —— Dashboard 口令门禁（opt-in）+ 文档旁路备注定位 + `*-handbook` 分组 + plan-listing。
 - **2026-07-22** cancel 废弃 P010 Bug Patrol —— 个人版不做 buglist/门铃；协作归属 AI Rein Team（airein-team）。
 - **2026-07-21** `plan` 启动 P010 Bug Patrol（docs/bugs + Dashboard spawn + `claude -p`）—— grilling 进行中。触发：1.0 后小问题洪峰；Agents Team 需 bug-fixer；事件驱动代替 LLM 定时空扫。
 - **2026-07-21** `release` VERSION **2.06 → 2.07** —— progress 审批门禁（Status 先行 + tasks 格式只卡审批）+ 货架/一键安装 UX + P009 L1 plugin 归档合入。

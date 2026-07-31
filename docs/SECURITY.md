@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Only the **latest published `VERSION` line** receives security fixes. Check the repo root [`VERSION`](../VERSION) file and [CHANGELOG.md](../CHANGELOG.md) / GitHub Release tag (e.g. `v2.06`).
+Only the **latest published `VERSION` line** receives security fixes. Check the repo root [`VERSION`](../VERSION) file and [CHANGELOG.md](../CHANGELOG.md) / GitHub Release tag (e.g. `v2.08`).
 
 | Version | Supported |
 |---------|-----------|
-| Latest `VERSION` (currently 2.06.x) | ✅ |
+| Latest `VERSION` (currently 2.08.x) | ✅ |
 | Older minor / checkpoint tags | ❌ (upgrade; see CHANGELOG) |
 
 ## Reporting a vulnerability

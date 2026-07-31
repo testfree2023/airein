@@ -13,6 +13,7 @@
 
 | Tag | 日期 | 含义 |
 |-----|------|------|
+| [`v2.08`](https://github.com/testfree2023/airein/releases/tag/v2.08) | 2026-07-31 | **Release**：VERSION 2.08（Dashboard 口令门禁 + 文档备注定位 + handbook 分组） |
 | [`v2.07`](https://github.com/testfree2023/airein/releases/tag/v2.07) | 2026-07-21 | **Release**：VERSION 2.07（progress 审批门禁 + 货架/安装 UX + P009 L1 plugin） |
 | [`v2.06`](https://github.com/testfree2023/airein/releases/tag/v2.06) | 2026-07-20 | **Release**：VERSION 2.06（Dashboard 首页 + 文档模板说明 + P008 Agent Teams v0）；货架用 SemVer tag |
 | [`2026-07-18`](https://github.com/testfree2023/airein/releases/tag/2026-07-18) | 2026-07-18 | 检查点：合并 P006/P007 前的 `main`（`63dfd08`，含 VERSION 2.03–2.05） |
@@ -23,7 +24,25 @@
 
 ## [Unreleased]
 
-相对 **VERSION 2.07** 之后、尚未打进下一 VERSION / tag 的变更。
+相对 **VERSION 2.08** 之后、尚未打进下一 VERSION / tag 的变更。
+
+## [2.08] - 2026-07-31
+
+### Dashboard 口令门禁（opt-in）
+
+- 默认关闭；须同时给出开关（`--auth` / `DASHBOARD_AUTH=1` / `config.dashboard.auth.enabled`）与口令
+- 登录签发短期 HMAC token（HttpOnly Cookie + Bearer）；未认证 `/api/*` → 401
+- 文档：[dashboard/README.md](dashboard/README.md)、[docs/deployment.md](docs/deployment.md)
+
+### 文档旁路备注 + 定位
+
+- View 模式选中文字 → 右键添加备注；页底备注列表；点击按 quote+前后文定位并高亮
+- 旁路 JSON 存储（不改正文 md）：plan `.notes/<doc>.json`、项目 docs `.notes/...`
+
+### Handbook 分组 + plan listing
+
+- Dashboard 项目首页对 `docs/*-handbook/` 分组展示（隐藏 `_legacy` / `_templates`）
+- `scripts/lib/plan-listing.js`：标准 `PNNN-slug` id、归档态识别；`planWorkflow.maxActivePlans` 配置项
 
 ## [2.07] - 2026-07-21
 
