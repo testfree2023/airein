@@ -139,7 +139,8 @@ const DEFAULTS = {
   },
   planWorkflow: {
     enforceGrilling: true,
-    pipeline: 'auto'            // 'auto' (resolves to m-feature by default) | any pipeline name from templates/pipelines.json
+    pipeline: 'auto',           // 'auto' (resolves to m-feature by default) | any pipeline name from templates/pipelines.json
+    maxActivePlans: 0           // 0 = unlimited; >0 = block new-plan until active PNNN plans are archived below max
   },
   languageProfiles: {
     active: [],

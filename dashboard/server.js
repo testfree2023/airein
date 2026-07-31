@@ -15,6 +15,8 @@ const os = require('os');
 const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const { resolveKernelRoot } = require('./lib/kernel-resolve');
+const dashboardAuth = require('./lib/dashboard-auth');
+const dashboardNotes = require('./lib/dashboard-notes');
 
 const DASHBOARD_DIR = __dirname;
 const AIREIN_ROOT = resolveKernelRoot(DASHBOARD_DIR);
@@ -23,6 +25,7 @@ const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 const SCRIPTS_LIB = path.join(AIREIN_ROOT, 'scripts', 'lib');
 
 const planParser = require(path.join(SCRIPTS_LIB, 'plan-parser'));
+const planListing = require(path.join(SCRIPTS_LIB, 'plan-listing'));
 const qualityConfig = require(path.join(SCRIPTS_LIB, 'quality-config'));
 const utils = require(path.join(SCRIPTS_LIB, 'utils'));
 const runtimeMetrics = require(path.join(SCRIPTS_LIB, 'runtime-metrics'));
@@ -38,13 +41,17 @@ const loadGlobalLanguageProfiles = qualityConfig.loadGlobalLanguageProfiles;
 // ── CLI args ──────────────────────────────────────
 const args = process.argv.slice(2);
 let PORT = 3456;
+let CLI_AUTH = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--port' && args[i + 1]) { PORT = parseInt(args[i + 1]); i++; }
+  if (args[i] === '--auth') CLI_AUTH = true;
   if (args[i] === '--help') {
-    console.log('Usage: node dashboard/server.js [--port 3456]');
+    console.log('Usage: node dashboard/server.js [--port 3456] [--auth]');
+    console.log('  --auth  Enable password gate (also needs DASHBOARD_AUTH_PASSWORD)');
     process.exit(0);
   }
 }
+if (CLI_AUTH) process.env.DASHBOARD_AUTH = '1';
 
 // ── Project discovery ────────────────────────────────────
 
@@ -621,9 +628,20 @@ function buildDirPlanEntry(projectPath, plansDir, dir) {
       stats = planParser.parseProgress(content);
     }
 
+    const updatedMatch = content.match(/^updated:\s*(\S+)/m);
+    const updated = updatedMatch ? updatedMatch[1] : '';
+    let created = updated;
+    try {
+      const st = fs.statSync(progressPath);
+      const birth = st.birthtimeMs && st.birthtimeMs > 0 ? st.birthtime : st.mtime;
+      created = birth.toISOString().slice(0, 10);
+    } catch { /* keep updated */ }
+    const summary = (titleMatch ? titleMatch[1].trim() : dir).slice(0, 80);
+    const completedAt = planListing.isArchivedPlanStatus(planStatus) ? (updated || '') : '';
     plan = {
       ...plan,
       title: titleMatch ? titleMatch[1].trim() : dir,
+      summary,
       complexity,
       priority,
       completed,
@@ -636,7 +654,10 @@ function buildDirPlanEntry(projectPath, plansDir, dir) {
       pending: stats.pending,
       approval,
       activeTask: stats.activeTask,
-      blockers: stats.blockers
+      blockers: stats.blockers,
+      createdAt: created,
+      updatedAt: updated,
+      completedAt
     };
   }
   return plan;
@@ -1034,6 +1055,44 @@ async function handleSaveDoc(projectPath, planId, docName, req, res) {
   json(res, 200, { ok: true });
 }
 
+function handleGetPlanNotes(projectPath, planId, docName, res) {
+  const storePath = dashboardNotes.planNotesPath(projectPath, planId, docName);
+  if (!storePath) return json(res, 400, { error: 'Invalid plan or doc name' });
+  const store = dashboardNotes.readNotesFile(storePath);
+  return json(res, 200, { notes: store.notes, version: store.version });
+}
+
+async function handleAddPlanNotes(projectPath, planId, docName, req, res) {
+  const storePath = dashboardNotes.planNotesPath(projectPath, planId, docName);
+  if (!storePath) return json(res, 400, { error: 'Invalid plan or doc name' });
+  const body = await readBody(req);
+  if (!body) return json(res, 413, { error: 'Request body too large' });
+  let parsed;
+  try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: 'Invalid JSON' }); }
+  const result = dashboardNotes.addNote(storePath, parsed || {});
+  if (!result.ok) return json(res, 400, { error: result.error || 'Invalid note' });
+  return json(res, 200, { ok: true, note: result.note, notes: result.notes });
+}
+
+function handleGetProjectDocNotes(projectPath, docPath, res) {
+  const storePath = dashboardNotes.projectDocNotesPath(projectPath, docPath);
+  if (!storePath) return json(res, 400, { error: 'Invalid document path' });
+  const store = dashboardNotes.readNotesFile(storePath);
+  return json(res, 200, { notes: store.notes, version: store.version });
+}
+
+async function handleAddProjectDocNotes(projectPath, docPath, req, res) {
+  const storePath = dashboardNotes.projectDocNotesPath(projectPath, docPath);
+  if (!storePath) return json(res, 400, { error: 'Invalid document path' });
+  const body = await readBody(req);
+  if (!body) return json(res, 413, { error: 'Request body too large' });
+  let parsed;
+  try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: 'Invalid JSON' }); }
+  const result = dashboardNotes.addNote(storePath, parsed || {});
+  if (!result.ok) return json(res, 400, { error: result.error || 'Invalid note' });
+  return json(res, 200, { ok: true, note: result.note, notes: result.notes });
+}
+
 async function handleApprove(projectPath, planId, req, res) {
   if (!validatePlanId(planId)) return json(res, 400, { error: 'Invalid plan ID' });
   const body = await readBody(req);
@@ -1121,6 +1180,26 @@ function capitalizeForMessage(value) {
 }
 
 async function handleCreatePlan(projectPath, req, res) {
+  const eff = getEffectiveConfig(projectPath);
+  const maxActive = eff.planWorkflow && eff.planWorkflow.maxActivePlans;
+  if (maxActive > 0) {
+    const plansDirPre = path.join(projectPath, 'docs', 'plans');
+    let activeCount = 0;
+    if (fs.existsSync(plansDirPre)) {
+      fs.readdirSync(plansDirPre, { withFileTypes: true }).forEach(function(ent) {
+        if (!ent.isDirectory() || !planListing.isStandardPlanId(ent.name)) return;
+        const pp = path.join(plansDirPre, ent.name, 'progress.md');
+        if (!fs.existsSync(pp)) return;
+        const st = planParser.getStatus(fs.readFileSync(pp, 'utf-8'));
+        if (!planListing.isArchivedPlanStatus(st)) activeCount += 1;
+      });
+    }
+    const gate = planListing.checkMaxActivePlans(activeCount, maxActive);
+    if (!gate.allowed) {
+      return json(res, 409, { error: gate.message, maxActivePlans: maxActive, activeCount: activeCount });
+    }
+  }
+
   const body = await readBody(req);
   if (!body) return json(res, 413, { error: 'Request body too large' });
   let parsed;
@@ -1468,6 +1547,17 @@ function handleGetPlanTestsLedger(projectPath, planId, res) {
   }));
 }
 
+
+function handleGetPlanBuglist(projectPath, planId, res) {
+  if (!validatePlanId(planId)) return json(res, 400, { error: 'Invalid plan ID' });
+  const buglistPath = path.join(projectPath, 'docs', 'plans', planId, 'buglist.md');
+  if (!fs.existsSync(buglistPath)) {
+    return json(res, 200, { hasBuglistDoc: false, content: '' });
+  }
+  const content = fs.readFileSync(buglistPath, 'utf-8');
+  json(res, 200, { hasBuglistDoc: true, content: content });
+}
+
 // Extract task counts from a progress.md ## Task Stats block.
 // Returns the same shape as parseTasksMarkdown so the frontend needs no changes.
 function parseProgressStats(content) {
@@ -1573,6 +1663,7 @@ function handleListProjectDocs(projectPath, res) {
     function walkDocs(dir, prefix) {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue; // skip side-path stores e.g. .notes
         const relPath = prefix ? prefix + '/' + entry.name : entry.name;
         if (entry.isDirectory()) {
           walkDocs(path.join(dir, entry.name), relPath);
@@ -1581,7 +1672,8 @@ function handleListProjectDocs(projectPath, res) {
           docs.push({
             path: 'docs/' + relPath,
             size: stat.size,
-            modified: stat.mtime.toISOString().split('T')[0]
+            modified: stat.mtime.toISOString().split('T')[0],
+            mtimeMs: stat.mtimeMs
           });
         }
       }
@@ -1662,6 +1754,38 @@ function handleGetProjectDoc(projectPath, docPath, res) {
   } catch {}
 
   json(res, 200, { content: content, path: docPath, subDocs: subDocs });
+}
+
+
+function handleGetProjectFile(projectPath, filePath, res) {
+  const MEDIA = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.bmp': 'image/bmp',
+    '.ico': 'image/x-icon',
+  };
+  const rel = String(filePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const ext = path.extname(rel).toLowerCase();
+  if (!MEDIA[ext]) return json(res, 404, { error: 'Not a media file' });
+  const fullPath = safePath(projectPath, rel);
+  if (!fullPath) return json(res, 400, { error: 'Invalid path' });
+  if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+    return json(res, 404, { error: 'File not found' });
+  }
+  const headers = {
+    'Content-Type': MEDIA[ext],
+    'Cache-Control': 'private, max-age=60',
+  };
+  if (ext === '.svg') {
+    headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+  }
+  const buf = fs.readFileSync(fullPath);
+  res.writeHead(200, headers);
+  res.end(buf);
 }
 
 async function handleSaveProjectDoc(projectPath, docPath, req, res) {
@@ -1976,6 +2100,106 @@ function servePublicAsset(reqPath, res) {
   res.end(fs.readFileSync(full));
 }
 
+
+// ── Auth gate (optional; enabled when password configured) ─
+
+function readDashboardFileAuth() {
+  try {
+    const configFile = path.join(__dirname, 'config.json');
+    if (!fs.existsSync(configFile)) return {};
+    const config = JSON.parse(fs.readFileSync(configFile, 'utf-8'));
+    return (config.dashboard && config.dashboard.auth) || {};
+  } catch {
+    return {};
+  }
+}
+
+function getAuthConfig() {
+  return dashboardAuth.loadAuthConfig({
+    env: process.env,
+    fileAuth: readDashboardFileAuth(),
+    cliAuth: CLI_AUTH,
+  });
+}
+
+function requestWantsSecureCookie(req) {
+  const xf = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (xf.split(',')[0].trim() === 'https') return true;
+  return false;
+}
+
+function jsonWithHeaders(res, status, data, extraHeaders) {
+  const headers = Object.assign(
+    { 'Content-Type': 'application/json' },
+    extraHeaders || {}
+  );
+  res.writeHead(status, headers);
+  res.end(JSON.stringify(data));
+}
+
+async function handleAuthLogin(req, res) {
+  const cfg = getAuthConfig();
+  if (!cfg.enabled) {
+    return json(res, 400, { error: 'Auth is not enabled' });
+  }
+  const body = await readBody(req);
+  let parsed = {};
+  try {
+    parsed = body ? JSON.parse(body) : {};
+  } catch {
+    return json(res, 400, { error: 'Invalid JSON' });
+  }
+  const password = parsed && parsed.password != null ? String(parsed.password) : '';
+  if (!dashboardAuth.checkPassword(cfg.password, password)) {
+    return json(res, 401, { error: 'Invalid password' });
+  }
+  const issued = dashboardAuth.issueToken(cfg.secret, cfg.ttlSeconds);
+  const secure = requestWantsSecureCookie(req);
+  return jsonWithHeaders(res, 200, {
+    ok: true,
+    token: issued.token,
+    expiresAt: issued.exp,
+    ttlSeconds: cfg.ttlSeconds,
+  }, {
+    'Set-Cookie': dashboardAuth.buildAuthSetCookie(issued.token, {
+      maxAge: cfg.ttlSeconds,
+      secure: secure,
+    }),
+  });
+}
+
+function handleAuthLogout(req, res) {
+  const secure = requestWantsSecureCookie(req);
+  return jsonWithHeaders(res, 200, { ok: true }, {
+    'Set-Cookie': dashboardAuth.buildClearAuthCookie({ secure: secure }),
+  });
+}
+
+function handleAuthStatus(req, res) {
+  const cfg = getAuthConfig();
+  if (!cfg.enabled) {
+    return json(res, 200, { enabled: false, authenticated: true });
+  }
+  const token = dashboardAuth.extractToken(req.headers);
+  const verified = dashboardAuth.verifyToken(cfg.secret, token);
+  return json(res, 200, {
+    enabled: true,
+    authenticated: Boolean(verified.ok),
+    expiresAt: verified.ok ? verified.exp : null,
+  });
+}
+
+function requireAuthOrReject(req, res, pathname, method) {
+  const cfg = getAuthConfig();
+  if (!cfg.enabled) return true;
+  if (dashboardAuth.isPublicAuthPath(method, pathname)) return true;
+  const token = dashboardAuth.extractToken(req.headers);
+  const verified = dashboardAuth.verifyToken(cfg.secret, token);
+  if (verified.ok) return true;
+  json(res, 401, { error: 'Unauthorized', authRequired: true });
+  return false;
+}
+
 // ── Router ─────────────────────────────────────
 
 async function handler(req, res) {
@@ -2002,6 +2226,12 @@ async function handler(req, res) {
   const method = req.method;
 
   try {
+    if (p === '/api/auth/login' && method === 'POST') return handleAuthLogin(req, res);
+    if (p === '/api/auth/logout' && method === 'POST') return handleAuthLogout(req, res);
+    if (p === '/api/auth/status' && method === 'GET') return handleAuthStatus(req, res);
+
+    if (!requireAuthOrReject(req, res, p, method)) return;
+
     if (p === '/' && method === 'GET') return serveIndex(res);
     // Top-level static assets from public/ (single segment + whitelisted ext).
     if (method === 'GET' && /^\/[^/]+\.(js|css|svg|png|ico)$/i.test(p)) {
@@ -2054,6 +2284,32 @@ async function handler(req, res) {
       const project = findProject(planTestsLedgerMatch[1]);
       if (!project) return json(res, 404, { error: 'Project not found' });
       return handleGetPlanTestsLedger(project.path, planTestsLedgerMatch[2], res);
+    }
+
+    const planBuglistMatch = p.match(/^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/buglist$/);
+    if (planBuglistMatch && method === 'GET') {
+      const project = findProject(planBuglistMatch[1]);
+      if (!project) return json(res, 404, { error: 'Project not found' });
+      return handleGetPlanBuglist(project.path, planBuglistMatch[2], res);
+    }
+
+    // Plan doc notes (side-path JSON). Must be before generic doc route.
+    const planNotesMatch = p.match(/^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/notes\/([a-z0-9][a-z0-9_-]*)$/i);
+    if (planNotesMatch) {
+      const project = findProject(planNotesMatch[1]);
+      if (!project) return json(res, 404, { error: 'Project not found' });
+      if (method === 'GET') return handleGetPlanNotes(project.path, planNotesMatch[2], planNotesMatch[3], res);
+      if (method === 'POST') return handleAddPlanNotes(project.path, planNotesMatch[2], planNotesMatch[3], req, res);
+    }
+
+    // Project doc notes (?path=docs/...)
+    const projDocNotesMatch = p.match(/^\/api\/projects\/([^/]+)\/doc-notes$/);
+    if (projDocNotesMatch) {
+      const project = findProject(projDocNotesMatch[1]);
+      if (!project) return json(res, 404, { error: 'Project not found' });
+      const docPath = url.searchParams.get('path') || '';
+      if (method === 'GET') return handleGetProjectDocNotes(project.path, docPath, res);
+      if (method === 'POST') return handleAddProjectDocNotes(project.path, docPath, req, res);
     }
 
     const docMatch = p.match(/^\/api\/projects\/([^/]+)\/plans\/([^/]+)\/([a-z0-9][a-z0-9_-]*)$/i);
@@ -2117,6 +2373,21 @@ async function handler(req, res) {
     }
     if (p === '/api/tools/registry/prune' && method === 'POST') {
       return handlePruneRegistry(res);
+    }
+
+
+    // Project media files (images referenced from markdown)
+    const projFileMatch = p.match(/^\/api\/projects\/([^/]+)\/files\/(.+)$/);
+    if (projFileMatch && method === 'GET') {
+      let filePath;
+      try {
+        filePath = decodeURIComponent(projFileMatch[2]);
+      } catch {
+        return json(res, 400, { error: 'Invalid path encoding' });
+      }
+      const project = findProject(projFileMatch[1]);
+      if (!project) return json(res, 404, { error: 'Project not found' });
+      return handleGetProjectFile(project.path, filePath, res);
     }
 
     // Project docs: list
@@ -2187,23 +2458,43 @@ async function handler(req, res) {
 
 const server = http.createServer(handler);
 const BIND = process.env.DASHBOARD_BIND || '127.0.0.1';
-server.listen(PORT, BIND, () => {
-  const url = 'http://localhost:' + PORT;
-  console.log('');
-  console.log('  Dashboard running at ' + url);
-  console.log('  Bound to ' + BIND + ' (set DASHBOARD_BIND to change)');
-  console.log('');
 
-  // spawn (no shell) — url is built from parseInt(PORT) so injection is already
-  // impossible; avoid the shell anyway for defense-in-depth.
-  const openerBin = process.platform === 'win32' ? 'cmd' :
-                    process.platform === 'darwin' ? 'open' : 'xdg-open';
-  const openerArgs = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
-  try { spawn(openerBin, openerArgs, { detached: true, stdio: 'ignore' }).unref(); } catch {}
-});
+if (require.main === module) {
+  server.listen(PORT, BIND, () => {
+    const url = 'http://localhost:' + PORT;
+    console.log('');
+    console.log('  Dashboard running at ' + url);
+    console.log('  Bound to ' + BIND + ' (set DASHBOARD_BIND to change)');
+    const authCfg = getAuthConfig();
+    if (authCfg.enabled) {
+      console.log('  Auth gate: ON (token required)');
+    } else if (authCfg.requested) {
+      console.log('  Auth gate: requested but password missing — left OFF');
+    } else {
+      console.log('  Auth gate: OFF (default; pass --auth + password to enable)');
+    }
+    console.log('');
+
+    // spawn (no shell) — url is built from parseInt(PORT) so injection is already
+    // impossible; avoid the shell anyway for defense-in-depth.
+    const openerBin = process.platform === 'win32' ? 'cmd' :
+                      process.platform === 'darwin' ? 'open' : 'xdg-open';
+    const openerArgs = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+    try {
+      const child = spawn(openerBin, openerArgs, { detached: true, stdio: 'ignore' });
+      child.on('error', () => {});
+      child.unref();
+    } catch {}
+  });
+}
+
 
 module.exports = {
   handler,
+  getAuthConfig,
+  handleAuthLogin,
+  handleAuthStatus,
+  requireAuthOrReject,
   discoverProjects,
   invalidateProjectsCache,
   isDiscoverableProject,
@@ -2222,9 +2513,15 @@ module.exports = {
   handleDeleteGlobalLanguageProfile,
   handleListProjectDocs,
   handleGetProjectDoc,
+  handleGetProjectFile,
   handleSaveProjectDoc,
   handleGetPlans,
   handleGetPlan,
+  handleGetPlanBuglist,
+  handleGetPlanNotes,
+  handleAddPlanNotes,
+  handleGetProjectDocNotes,
+  handleAddProjectDocNotes,
   migrateSingleFilePlan,
   handleMigratePlan,
   handleGetRegistryTools,

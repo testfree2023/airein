@@ -47,7 +47,8 @@
   },
   "planWorkflow": {
     "enforceGrilling": true,
-    "pipeline": "auto"
+    "pipeline": "auto",
+    "maxActivePlans": 0
   },
   "languageProfiles": {
     "active": []

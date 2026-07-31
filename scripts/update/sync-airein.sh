@@ -73,6 +73,7 @@ CORE_FILES=(
   "scripts/lib/language-config.js"
   "scripts/lib/airein-logger.js"
   "scripts/lib/plan-parser.js"
+  "scripts/lib/plan-listing.js"
   "scripts/lib/hook-flags.js"
   "scripts/lib/shell-split.js"
   "scripts/lib/package-manager.js"

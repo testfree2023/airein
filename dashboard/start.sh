@@ -7,6 +7,7 @@
 #   bash start.sh --open       # 前台运行 + 打开浏览器
 #   bash start.sh --bg         # 后台运行
 #   bash start.sh --bg --lan   # 后台运行 (局域网可访问)
+#   bash start.sh --auth       # 开启口令门禁 (需 DASHBOARD_AUTH_PASSWORD)
 #   bash start.sh stop         # 停止后台运行
 #   bash start.sh restart      # 重启 (保留参数)
 #   bash start.sh status       # 查看运行状态
@@ -244,12 +245,14 @@ fi
 LAN_MODE=false
 BG_MODE=false
 OPEN_BROWSER=false
+AUTH_MODE=false
 
 for arg in "$@"; do
   case "$arg" in
     --lan)    LAN_MODE=true ;;
     --bg)     BG_MODE=true ;;
     --open)   OPEN_BROWSER=true ;;
+    --auth)   AUTH_MODE=true ;;
   esac
 done
 
@@ -306,7 +309,10 @@ cd "$SCRIPT_DIR" || { echo "❌ 无法进入 $SCRIPT_DIR"; exit 1; }
 
 # ── 后台模式 ────────────────────────────────────────────────
 if [ "$BG_MODE" = true ]; then
-  nohup env DASHBOARD_BIND="$DASHBOARD_BIND" "$NODE" "$SCRIPT_DIR/server.js" > "$SCRIPT_DIR/dashboard.log" 2>&1 &
+  if [ "$AUTH_MODE" = true ]; then export DASHBOARD_AUTH=1; fi
+  AUTH_ARGS=""
+  if [ "$AUTH_MODE" = true ]; then AUTH_ARGS="--auth"; fi
+  nohup env DASHBOARD_BIND="$DASHBOARD_BIND" DASHBOARD_AUTH="${DASHBOARD_AUTH:-}" "$NODE" "$SCRIPT_DIR/server.js" $AUTH_ARGS > "$SCRIPT_DIR/dashboard.log" 2>&1 &
   WRAPPER_PID=$!
   # 反查真实监听 pid：Windows git bash 下 $! 是 nohup wrapper，非真实 node 进程 pid；
   # Mac/Linux 反查同样更准（直接拿监听进程）。10×0.3s 轮询，失败兜底 wrapper pid。
@@ -356,4 +362,7 @@ if [ "$OPEN_BROWSER" = true ]; then
   fi
 fi
 
-exec env DASHBOARD_BIND="$DASHBOARD_BIND" "$NODE" "$SCRIPT_DIR/server.js"
+if [ "$AUTH_MODE" = true ]; then export DASHBOARD_AUTH=1; fi
+AUTH_ARGS=""
+if [ "$AUTH_MODE" = true ]; then AUTH_ARGS="--auth"; fi
+exec env DASHBOARD_BIND="$DASHBOARD_BIND" DASHBOARD_AUTH="${DASHBOARD_AUTH:-}" "$NODE" "$SCRIPT_DIR/server.js" $AUTH_ARGS

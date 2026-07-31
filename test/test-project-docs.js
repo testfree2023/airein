@@ -109,9 +109,37 @@ describe('project docs: dashboard UI', suite => {
   suite.test('renderDocCards shows Roadmap card beside AI docs when docs/roadmap.md exists', () => {
     assertContains(index, "groups['roadmap']", 'groups tracks roadmap docs');
     assertContains(index, 'docs/roadmap.md', 'recognizes docs/roadmap.md path');
-    assertContains(index, '/docs/docs/roadmap.md', 'Roadmap card links to docs/roadmap.md editor');
-    assertMatch(index, /grid grid-2[\s\S]*?AI 基础文档[\s\S]*?Roadmap|AI 基础文档[\s\S]*?grid grid-2[\s\S]*?Roadmap/,
-      'AI docs and Roadmap share a side-by-side grid');
+    assertContains(index, 'roadmapPath', 'Roadmap card uses roadmapPath');
+    assertMatch(index, /\/docs\/' \+ esc\(roadmapPath\)/, 'Roadmap card links via roadmapPath');
+  });
+
+  suite.test('renderDocCards archived plans use table not only cards', () => {
+    assertContains(index, 'plan-archived-group', 'archived group id');
+    assertContains(index, 'projectDashboard.colCompleted', 'completed column i18n');
+    assertContains(index, 'sortPlanIdsDesc', 'sorts plan ids');
+    assertContains(index, 'isStandardPlanId', 'filters standard PNNN ids');
+  });
+
+  suite.test('renderDocCards has temporary docs group', () => {
+    assertContains(index, 'temp-docs-group', 'temp docs group');
+    assertContains(index, 'projectDashboard.tempDocs', 'temp docs i18n');
+    assertContains(index, 'partitionHandbookDocs', 'temp docs via handbook partition');
+    assertContains(index, 'projectDashboard.colModified', 'modified column');
+    assertNotContains(
+      index.slice(index.indexOf('temp-docs-group'), index.indexOf('temp-docs-group') + 500),
+      'grid-2-fixed',
+      'temp docs not card grid'
+    );
+  });
+
+  suite.test('renderDocCards has handbooks group for *-handbook dirs', () => {
+    assertContains(index, 'handbook-docs-group', 'handbook group');
+    assertContains(index, 'projectDashboard.handbooks', 'handbooks i18n');
+    assertContains(index, 'handbook-docs.js', 'loads handbook-docs.js');
+  });
+
+  suite.test('project dashboard does not show record-change footer', () => {
+    assertNotContains(index, '记录变更', 'no 记录变更 footer');
   });
 
   suite.test('new doc page has template selector', () => {

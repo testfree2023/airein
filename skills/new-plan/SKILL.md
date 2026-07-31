@@ -101,12 +101,14 @@ Before creating any requirements/design/tasks document, align with the user thro
 
 ## Phase 2: Create Plan Directory + progress.md
 
-1. Determine the next plan ID from existing directories in `docs/plans/`
-2. Create directory: `docs/plans/P{NNN}-{slug}/`
-3. Create `progress.md` only at first, with `grilling: in_progress`
-4. Append the plan entry to `docs/roadmap.md` active section
-5. Add an entry to `docs/roadmap.md` ## Recent Changes section
-6. Complete Phase 1 communication; then set `grilling: completed`
+0. **Standard plan id only**: directories must be `P{NNN}-{slug}`. Non-`P` prefixes are ignored by Dashboard / findActivePlan.
+1. **maxActivePlans gate**: read `.airein/config/quality.json` → `planWorkflow.maxActivePlans` (default `0` = unlimited). If `> 0` and active standard plans >= max, **do not create** — ask user to archive older PNNN plans first (Dashboard create API returns 409). Helper: `scripts/lib/plan-listing.js` → `checkMaxActivePlans`.
+2. Determine the next plan ID from existing **standard** directories in `docs/plans/`
+3. Create directory: `docs/plans/P{NNN}-{slug}/`
+4. Create `progress.md` only at first, with `grilling: in_progress`
+5. Append the plan entry to `docs/roadmap.md` active section
+6. Add an entry to `docs/roadmap.md` ## Recent Changes section
+7. Complete Phase 1 communication; then set `grilling: completed`
 
 ## Phase 3: Configured Document Pipeline
 

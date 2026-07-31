@@ -823,6 +823,85 @@ describe('Dashboard: LAN allowedHosts when bound to 0.0.0.0', suite => {
   });
 });
 
+describe('Dashboard: GET project media files', suite => {
+  suite.test('handleGetProjectFile serves png under project root', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-media-'));
+    try {
+      const assetDir = path.join(dir, 'docs', 'assets');
+      fs.mkdirSync(assetDir, { recursive: true });
+      const pngBytes = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      ]);
+      fs.writeFileSync(path.join(assetDir, 'shot.png'), pngBytes);
+      const mod = require(SERVER_PATH);
+      const res = mockRes();
+      mod.handleGetProjectFile(dir, 'docs/assets/shot.png', res);
+      assertEqual(res.status, 200, 'media returns 200');
+      assertEqual(res.headers['Content-Type'], 'image/png', 'png content-type');
+      assertOk(Buffer.isBuffer(res.body) || typeof res.body === 'string', 'body present');
+      const bodyBuf = Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.body);
+      assertOk(bodyBuf.length >= 8, 'png bytes returned');
+      assertEqual(bodyBuf[0], 0x89, 'png signature byte');
+    } finally { cleanup(dir); }
+  });
+
+  suite.test('handleGetProjectFile rejects non-media extension', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-media-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'docs', 'secret.md'), '# no');
+      const mod = require(SERVER_PATH);
+      const res = mockRes();
+      mod.handleGetProjectFile(dir, 'docs/secret.md', res);
+      assertEqual(res.status, 404, 'non-media rejected');
+    } finally { cleanup(dir); }
+  });
+
+  suite.test('handleGetProjectFile rejects path escape', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-media-'));
+    try {
+      const mod = require(SERVER_PATH);
+      const res = mockRes();
+      mod.handleGetProjectFile(dir, '../outside.png', res);
+      assertOk(res.status === 400 || res.status === 404, 'escape blocked');
+    } finally { cleanup(dir); }
+  });
+});
+
 // ── Run ─────────────────────────────────────────────────
+
+
+
+describe('Dashboard: GET plan buglist', suite => {
+  suite.test('handleGetPlanBuglist returns hasBuglistDoc false when missing', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-buglist-'));
+    try {
+      const planDir = path.join(dir, 'docs', 'plans', 'P001-test-plan');
+      fs.mkdirSync(planDir, { recursive: true });
+      fs.writeFileSync(path.join(planDir, 'progress.md'), '# Progress\n');
+      const mod = require(SERVER_PATH);
+      const res = mockRes();
+      mod.handleGetPlanBuglist(dir, 'P001-test-plan', res);
+      assertEqual(res.status, 200, '200');
+      assertEqual(res.json.hasBuglistDoc, false, 'no doc');
+      assertEqual(res.json.content, '', 'empty content');
+    } finally { cleanup(dir); }
+  });
+
+  suite.test('handleGetPlanBuglist returns markdown when present', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-buglist-'));
+    try {
+      const planDir = path.join(dir, 'docs', 'plans', 'P001-test-plan');
+      fs.mkdirSync(planDir, { recursive: true });
+      fs.writeFileSync(path.join(planDir, 'buglist.md'), '# Bugs\n\n- [ ] leak\n');
+      const mod = require(SERVER_PATH);
+      const res = mockRes();
+      mod.handleGetPlanBuglist(dir, 'P001-test-plan', res);
+      assertEqual(res.status, 200, '200');
+      assertEqual(res.json.hasBuglistDoc, true, 'has doc');
+      assertOk(res.json.content.indexOf('# Bugs') === 0, 'content');
+    } finally { cleanup(dir); }
+  });
+});
 
 process.exit(printSummary());
