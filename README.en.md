@@ -4,7 +4,7 @@
 
 English | [简体中文](README.md)
 
-**Current version: [2.06](CHANGELOG.md)** · [30-second install](#30-second-install) · [Demo walkthrough](docs/demo.md) · [Security](docs/SECURITY.md) · [Support & known limits](SUPPORT.md)
+**Current version: [2.08](CHANGELOG.md)** · [30-second install](#30-second-install) · [Demo walkthrough](docs/demo.md) · [Security](docs/SECURITY.md) · [Support & known limits](SUPPORT.md)
 
 **Airein** blends **AI** and **rein**. The name is the thesis: put reins on AI coding—specs and hooks steer complex delivery so the model does not bolt off the trail.
 
@@ -139,6 +139,8 @@ What it does:
 - **Template management**: sidebar **Templates** (`#/templates`) — browse and edit kernel templates online. This is the main place to keep raising AI output quality; see the next subsection.
 - **Config visualization**: render the project's `quality.json` into a structured form (toggles, thresholds, dropdowns), each field annotated with its default, persisting only the fields you changed — no hand-writing JSON.
 - **Tools page**: maintain the project registry without memorizing CLI commands.
+- **Doc notes**: select text in View mode, right-click to add a side-path note; click a note to jump and highlight.
+- **Handbooks**: `docs/*-handbook/` grouped on the project home (hides `_legacy`).
 - **i18n**: switch between Chinese and English.
 
 The Dashboard isn't a separate system — it's the visualization layer over airein's existing capabilities. It reads the same roadmap, the same `.airein/config/quality.json`, the same plan directories. The config you change in the panel is the config the hooks actually read. See [dashboard/README.md](dashboard/README.md).

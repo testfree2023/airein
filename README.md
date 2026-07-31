@@ -4,7 +4,7 @@
 
 [English](README.en.md) | 简体中文
 
-**当前版本：[2.06](CHANGELOG.md)** · [30 秒安装](#30-秒安装) · [演示走查](docs/demo.md) · [安全](docs/SECURITY.md) · [支持与已知限制](SUPPORT.md)
+**当前版本：[2.08](CHANGELOG.md)** · [30 秒安装](#30-秒安装) · [演示走查](docs/demo.md) · [安全](docs/SECURITY.md) · [支持与已知限制](SUPPORT.md)
 
 **Airein** = **AI** + **rein**（缰绳）。名字即目标：给 AI 编程套上可握的缰绳——用规格与 hook 驾驭复杂交付，而不是放任模型信马由缰。
 
@@ -138,6 +138,8 @@ bash ~/.airein/dashboard/start.sh --bg --auth
 - **模板管理**：侧栏 **模板**（`#/templates`）可浏览并在线编辑内核模板——这是持续打磨 AI 产出质量的主入口，详见下一节。
 - **配置可视化**：把项目的 `quality.json` 渲染成结构化表单（开关、阈值、下拉），每个字段标注默认值，只持久化你改过的字段——不用手写 JSON。
 - **工具页**：项目注册表维护（register / unregister / prune stale），无需记 CLI。
+- **文档备注**：View 模式选区右键添加旁路备注，页底列表可点击定位原文高亮。
+- **操作手册**：`docs/*-handbook/` 在项目首页分组展示（隐藏 `_legacy`）。
 - **i18n**：中英文切换。
 
 Dashboard 不是独立的系统，而是 airein 已有能力的可视化层——它读的是同一份 roadmap、同一份 `.airein/config/quality.json`、同一套 plan 目录。你在面板里改的配置，就是 hook 实际读的配置。详见 [dashboard/README.md](dashboard/README.md)。

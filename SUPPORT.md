@@ -15,7 +15,7 @@
 
 ## What “supported” means
 
-- **Latest `VERSION` line** (currently **2.06**) receives fixes; see [CHANGELOG.md](CHANGELOG.md) and GitHub Releases / tags (`v2.06`, …).
+- **Latest `VERSION` line** (currently **2.08**) receives fixes; see [CHANGELOG.md](CHANGELOG.md) and GitHub Releases / tags (`v2.08`, …).
 - Runtime is **local-only**: hooks and scripts run on your machine; no airein cloud, no telemetry upload by design.
 - Prefer **HTTPS** clone/install URLs in docs so corporate firewalls and CI match the same command.
 
