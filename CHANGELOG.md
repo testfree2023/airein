@@ -13,6 +13,7 @@
 
 | Tag | 日期 | 含义 |
 |-----|------|------|
+| [`v2.09`](https://github.com/testfree2023/airein/releases/tag/v2.09) | 2026-09-30 | **Release**：VERSION 2.09（alicr 审查引擎 + bash-timeout 门禁 + review 报告落盘门禁） |
 | [`v2.08`](https://github.com/testfree2023/airein/releases/tag/v2.08) | 2026-07-31 | **Release**：VERSION 2.08（Dashboard 口令门禁 + 文档备注定位 + handbook 分组） |
 | [`v2.07`](https://github.com/testfree2023/airein/releases/tag/v2.07) | 2026-07-21 | **Release**：VERSION 2.07（progress 审批门禁 + 货架/安装 UX + P009 L1 plugin） |
 | [`v2.06`](https://github.com/testfree2023/airein/releases/tag/v2.06) | 2026-07-20 | **Release**：VERSION 2.06（Dashboard 首页 + 文档模板说明 + P008 Agent Teams v0）；货架用 SemVer tag |
@@ -24,7 +25,31 @@
 
 ## [Unreleased]
 
-相对 **VERSION 2.08** 之后、尚未打进下一 VERSION / tag 的变更。
+相对 **VERSION 2.09** 之后、尚未打进下一 VERSION / tag 的变更。
+
+## [2.09] - 2026-09-30
+
+### alicr 审查引擎（Alibaba open-code-review 适配）
+
+- 装了 `ocr` CLI（@alibaba-group/open-code-review）自动启用；缺席回退 tech-lead 手工审查（`AIREIN_ALICR_DISABLE=1` 强制回退）
+- `scripts/alicr-review.js` 入口 + `scripts/lib/alicr-adapter.js` 纯函数路由；alicr 启用时首行 banner 声明引擎与版本
+- `tech-lead` mode:review 报告必含 `Engine:` 行（子代理 stdout 用户不可见，报告是唯一可见面）
+
+### bash-timeout 门禁（PreToolUse）
+
+- 长任务命令（`alicr-review.js` / `ocr` / `open-code-review` 执行）须设 ≥10min timeout，否则 exit 2 阻断——防 subagent 默认 2min 超时杀掉审查引擎静默回退
+- 锚定「执行位置」正则 + 只读命令豁免（`git diff` / `grep` 等提及文件名不误伤）；`run_in_background` 放行；数字字符串 timeout 归一
+
+### review 报告落盘门禁（marker + Stop gate）
+
+- Task 派发 tech-lead mode:review → 登记 `.airein/review-pending.json`（30min TTL）
+- Stop 时 marker 在且无报告 → exit 2 阻断；报告落盘 `docs/reviews/R{YYYYMMDD}-{seq}.md`（须含 `## Findings` 非空、`- Engine:`、`- Verdict:`）自动消费 marker
+- code-review 不能没有报告——从 prompt 约定升级为 hook 强制
+
+### 其他
+
+- `.airein/`（运行时一次性审批/review 凭据）加入 `.gitignore`
+- `scripts/cleanup-androws-admin.ps1`：管理员提权守卫 + 残留进程/服务状态报告
 
 ## [2.08] - 2026-07-31
 

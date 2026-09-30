@@ -67,6 +67,9 @@ CORE_FILES=(
   "scripts/hooks/progress-completion-gate.js"
   "scripts/hooks/progress-approval-gate.js"
   "scripts/hooks/roadmap-gate.js"
+  "scripts/hooks/bash-timeout-hook.js"   # long-task Bash commands (alicr review) need >=10min timeout
+  "scripts/hooks/review-dispatch-marker.js"    # review report gate (upper): marker on dispatch, consume on report
+  "scripts/hooks/review-report-stop-gate.js"   # review report gate (lower): block stop until report lands
   # ── lib ──
   "scripts/lib/utils.js"
   "scripts/lib/quality-config.js"
@@ -80,6 +83,9 @@ CORE_FILES=(
   "scripts/lib/session-aliases.js"
   "scripts/lib/design-doc-resolver.js"
   "scripts/lib/git-worktree-context.js"  # /new-plan preflight: warn if linked worktree
+  "scripts/lib/alicr-adapter.js"         # review engine router: alicr CLI → tech-lead fallback
+  "scripts/lib/bash-timeout-guard.js"    # pure fn: which Bash commands need >=10min timeout
+  "scripts/lib/review-report-gate.js"    # pure fn: review marker lifecycle + report content contract
   "scripts/lib/kernel-ready.js"          # P009 B→C: detect ~/.airein kernel ready
   "scripts/lib/requirements-template.js"  # P005: resolve s/m/l PRD template by pipeline
   "scripts/lib/design-template.js"        # resolve s/m/l design template by pipeline
@@ -126,6 +132,7 @@ CORE_FILES=(
   "scripts/update/sync-airein.sh"
   "scripts/update/verify-airein.sh"
   # ── scripts ──
+  "scripts/alicr-review.js"              # top-level entry: spawn review w/ env inject, exit 3 fallback marker
   "scripts/merge-hooks.sh"
   "scripts/merge-hooks.js"
   "scripts/airein-chores.sh"

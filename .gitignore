@@ -50,6 +50,11 @@ contract-cache/
 /.claude/contract-cache/
 /.claude/logs/
 
+# ── 项目级 .airein/ 运行时状态（approval token 等一次性凭据）────
+# approval-confirmed.json 被 approval-guard 消费后 unlink；提交会给
+# clone 留意外 deleted diff 且 ~120s 窗口内可能预授 bypass（review MEDIUM）
+.airein/
+
 # ── Playwright MCP 运行时产物（截图 / 页面快照 / 控制台日志）──────
 .playwright-mcp/
 

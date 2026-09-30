@@ -14,6 +14,17 @@
         "description": "Test guard: block source file creation/edit when no corresponding test exists (Iron Rule 1)"
       },
       {
+        "matcher": "Task|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/review-dispatch-marker.js\"",
+            "timeout": 5
+          }
+        ],
+        "description": "Review marker: record tech-lead review dispatch; consume marker when conforming report lands in docs/reviews/"
+      },
+      {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
@@ -123,6 +134,17 @@
           }
         ],
         "description": "Commit gate: verify build + tests pass, check test coverage before git commit"
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/bash-timeout-hook.js\"",
+            "timeout": 5
+          }
+        ],
+        "description": "Bash timeout guard: block long-task commands (alicr/ocr review) without >=10min timeout"
       }
     ],
     "PreCompact": [
@@ -267,6 +289,17 @@
           }
         ],
         "description": "Stop hooks: test gate + regression check + session state persist (chained)"
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/review-report-stop-gate.js\"",
+            "timeout": 10
+          }
+        ],
+        "description": "Review report gate: block stop when review dispatched but no report landed in docs/reviews/"
       }
     ],
     "UserPromptSubmit": [

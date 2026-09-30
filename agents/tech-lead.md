@@ -37,9 +37,9 @@ model: sonnet
 
 ### mode: review
 
-1. **Gather** — 自跑 `git diff --staged && git diff`（无则近期 commit）。**调用方勿粘贴 diff。**  
-2. **Filter** — 只报 >80% 确信；合并同类。  
-3. 扫：安全、正确性、airein 约定（`scripts/lib` 须有测试、hook stdout 仅协议 JSON、零 npm）。  
+1. **Gather** — 先跑 `node <kernel>/scripts/alicr-review.js`（Windows 下 `node %USERPROFILE%\.airein\scripts\alicr-review.js`；内部标识 alicr = Alibaba open-code-review，CLI 命令名 `ocr`）。**Bash 调用必须设 ≥600000ms 超时**——ocr 审查大 diff 常超 2 分钟，默认超时会杀掉引擎导致回退。exit 0 = 已由 alicr 完成 review，直接解读其 findings 并按第 4 条处置；exit 3 = fallback 标记，回到自跑 `git diff --staged && git diff`（无则近期 commit）。**调用方勿粘贴 diff。** 记下实际引擎（banner 或 fallback 标记），写入下方报告 `Engine:` 行——子代理 stdout 对用户不可见，最终报告是唯一可见面。
+2. **Filter** — 只报 >80% 确信；合并同类。
+3. 扫：安全、正确性、airein 约定（`scripts/lib` 须有测试、hook stdout 仅协议 JSON、零 npm）。
 4. CRITICAL/HIGH → 先修再继续。
 
 ```
@@ -47,8 +47,11 @@ model: sonnet
 - [CRITICAL|HIGH|MEDIUM|LOW] path:line — issue — fix
 
 ## Summary
+- Engine: alicr (Alibaba open-code-review) | tech-lead (reason)
 - Verdict: APPROVE | REQUEST_CHANGES
 ```
+
+**报告落盘义务（hook 强制）**：mode:review 派发会登记 marker；结束前必须将上述报告写入 `docs/reviews/R{YYYYMMDD}-{seq}.md`（seq 当日递增）。缺 Engine/Findings/Verdict 任一节或未落盘 → Stop 被阻断。
 
 ### mode: security
 
@@ -70,6 +73,7 @@ STOP_AND_FIX | CONTINUE_WITH_NOTES
 ## Failure modes
 
 - 空 LGTM / 无分级 Findings → **不合格**。  
+- review 报告缺 `Engine:` 行（未声明实际审查引擎）→ **不合格**。
 - design 脱离 `templates/docs/design` 自由发挥长文 → **不合格**。  
 - CRITICAL 未清仍宣称完成 / CONTINUE → **不合格**。  
 - 粘贴巨大 diff 占用上下文（应由本卡自采）→ 调用方错误；忽略粘贴、自采 git。
